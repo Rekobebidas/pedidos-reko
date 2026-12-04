@@ -94,7 +94,7 @@ async function sync(){
 function go(v){view=v;render()}
 function render(){
   const A=Q('#app');
-  if(!me){A.innerHTML=`<main><div class="card"><h2>Pedidos Reko</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Contraseña" autocomplete="current-password"><button class="big" onclick="login()">Ingresar</button></div></main>`;return}
+  if(!me){A.innerHTML=`<main><div class="card"><h2>Pedidos Reko</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Contraseña" autocomplete="current-password"><label style="display:flex;gap:8px;align-items:center;margin:6px 0 10px;font-size:14px"><input type="checkbox" style="width:auto;margin:0" onchange="Q('#pw').type=this.checked?'text':'password'"> Mostrar contraseña</label><button class="big" onclick="login()">Ingresar</button></div></main>`;return}
   const vende=['admin','vendedor'].includes(me.rol);
   if(!vende&&view==='nuevo')view='mis';
   const q=(L('queue')||[]).length;
