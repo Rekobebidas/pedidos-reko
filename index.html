@@ -188,9 +188,9 @@ function copiar(id){
 }
 function vProd(){
   Q('#main').innerHTML=`<div class="card"><b>Agregar producto</b><input id="a_sku" placeholder="SKU"><input id="a_n" placeholder="Nombre"><input id="a_p" type="number" step="0.01" placeholder="Precio"><input id="a_c" type="number" step="0.01" placeholder="Comisión %"><button class="big" onclick="addP()">Agregar</button></div>`
-  +prods.map(p=>`<div class="card"><b>${E(p.nombre)}</b> <small>${E(p.sku)}</small><label>Precio</label><input type="number" step="0.01" value="${p.precio}" onchange="upP('${p.id}','precio',+this.value)"><label>Comisión %</label><input type="number" step="0.01" value="${p.comision_pct}" onchange="upP('${p.id}','comision_pct',+this.value)"><label><input type="checkbox" style="width:auto" ${p.activo?'checked':''} onchange="upP('${p.id}','activo',this.checked)"> Activo</label></div>`).join('');
+  +prods.map(p=>`<div class="card"><label>SKU</label><input value="${E(p.sku)}" onchange="upP('${p.id}','sku',this.value.trim())"><label>Nombre</label><input value="${E(p.nombre)}" onchange="upP('${p.id}','nombre',this.value.trim())"><label>Precio</label><input type="number" step="0.01" value="${p.precio}" onchange="upP('${p.id}','precio',+this.value)"><label>Comisión %</label><input type="number" step="0.01" value="${p.comision_pct}" onchange="upP('${p.id}','comision_pct',+this.value)"><label><input type="checkbox" style="width:auto" ${p.activo?'checked':''} onchange="upP('${p.id}','activo',this.checked)"> Activo</label></div>`).join('');
 }
-async function upP(id,f,v){const r=await SB.from('productos').update({[f]:v}).eq('id',id);if(r.error)return toast(r.error.message);toast('Guardado');loadData()}
+async function upP(id,f,v){const r=await SB.from('productos').update({[f]:v}).eq('id',id);if(r.error)return toast(r.error.message);toast('Guardado');await loadData();if(view==='prod')vProd()}
 async function addP(){
   const p={sku:Q('#a_sku').value.trim(),nombre:Q('#a_n').value.trim(),precio:+Q('#a_p').value||0,comision_pct:+Q('#a_c').value||0};
   if(!p.sku||!p.nombre)return toast('Falta SKU o nombre');
