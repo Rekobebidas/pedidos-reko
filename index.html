@@ -41,6 +41,7 @@ const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const M=n=>'$'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],cobros=[],ccs=[],ccp=[],ccA={},ccCli=null,cobId=null,filtro='',entId=null,entTipo='',syncing=false;
 const adm=()=>me&&me.rol==='admin';
+const verUsr=()=>sup()||(gest()&&me.ver_usuarios===true);
 const gest=()=>adm()&&!me.ocultar_gestion;
 const sup=()=>me&&me.es_super===true;
 const arm=()=>me&&(me.rol==='admin'||me.rol==='armado');
@@ -109,10 +110,11 @@ function render(){
   const vende=['admin','vendedor'].includes(me.rol);
   if(!vende&&view==='nuevo')view=me.rol==='repartidor'?'rep':'mis';
   if(me.rol==='repartidor'&&view==='mis')view='rep';
-  if(['repo','prod','usr'].includes(view)&&!gest())view='mis';
+  if(['repo','prod'].includes(view)&&!gest())view='mis';
+  if(view==='usr'&&!verUsr())view='mis';
   if((view==='cobr'||view==='ccf'||view==='cobf')&&me.rol!=='repartidor'&&!sup())view='mis';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos'],['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
   ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo})[view]();
 }
@@ -609,7 +611,7 @@ function vUsr(){
     return `<div class="card"><b>${E(u.nombre||'(sin nombre)')}</b> <span class="tag">${E(u.es_super?'supra admin':u.rol)}</span>
 <label>Nombre</label><input value="${E(u.nombre)}" onchange="upU('${u.id}',{nombre:this.value})">
 <label>Rol</label><select onchange="setRol('${u.id}',this.value)">${[['admin','admin'],...(sup()||u.es_super?[['superadmin','supra administrador']]:[]),['vendedor','vendedor'],['armado','armado'],['repartidor','repartidor']].map(r=>`<option value="${r[0]}" ${r[0]==(u.es_super&&u.rol==='admin'?'superadmin':u.rol)?'selected':''}>${r[1]}</option>`).join('')}</select>
-${chk(u,'activo','Activo')}${sup()&&u.rol==='admin'&&!u.es_super?chk(u,'ocultar_gestion','Ocultar Reportes, Productos y Usuarios (administrador operativo)'):''}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
+${chk(u,'activo','Activo')}${sup()&&u.rol==='admin'&&!u.es_super?chk(u,'ver_usuarios','Puede ver el módulo Usuarios'):''}${sup()&&u.rol==='admin'&&!u.es_super?chk(u,'ocultar_gestion','Ocultar Reportes, Productos y Usuarios (administrador operativo)'):''}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
 ${u.rol==='vendedor'?chk(u,'todos_los_productos','Puede vender todos los productos')+(u.todos_los_productos?'':`<label>Productos habilitados</label>${prods.map(p=>`<label><input type="checkbox" style="width:auto" ${mine.includes(p.id)?'checked':''} onchange="togP('${u.id}','${p.id}',this.checked)"> ${E(p.nombre)} <small>${E(p.sku)}</small></label>`).join('')}`):''}</div>`}).join('')||'<p>Sin usuarios.</p>';
 }
 function setRol(id,v){
