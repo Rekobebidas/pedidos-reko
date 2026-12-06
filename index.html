@@ -196,10 +196,28 @@ async function imgChica(f){
 }
 function cobForm(id){cobId=id;view='cobf';render()}
 let cobBase=0;
-const lineaCob=(m)=>`<div class="card cl" style="margin:8px 0;box-shadow:none"><label>Forma de cobro</label><select class="cm" onchange="this.parentNode.querySelector('.cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo" ${m==='efectivo'?'selected':''}>Efectivo</option><option value="transferencia" ${m==='transferencia'?'selected':''}>Transferencia (con foto del comprobante)</option><option value="cuenta_corriente" ${m==='cuenta_corriente'?'selected':''}>Cuenta corriente (queda debiendo)</option></select><label>Monto</label><input class="cmo" type="number" step="0.01" inputmode="decimal" oninput="cobResta()"><div class="cf" style="display:${m==='transferencia'?'block':'none'}"><label>Fotos del comprobante (podés elegir varias)</label><input class="cfo" type="file" accept="image/*" multiple></div><button class="g" onclick="this.parentNode.remove();cobResta()">Quitar esta forma de pago</button></div>`;
+const lineaCob=(m)=>`<div class="card cl" style="margin:8px 0;box-shadow:none"><label>Forma de cobro</label><select class="cm" onchange="this.parentNode.querySelector('.cf').style.display=this.value=='transferencia'?'block':'none';cobResta()"><option value="efectivo" ${m==='efectivo'?'selected':''}>Efectivo</option><option value="transferencia" ${m==='transferencia'?'selected':''}>Transferencia (con foto del comprobante)</option><option value="cuenta_corriente" ${m==='cuenta_corriente'?'selected':''}>Cuenta corriente (queda debiendo)</option></select><label>Monto</label><input class="cmo" type="number" step="0.01" inputmode="decimal" oninput="cobResta()"><div class="cf" style="display:${m==='transferencia'?'block':'none'}"><label>Fotos del comprobante (podés elegir varias)</label><input class="cfo" type="file" accept="image/*" multiple></div><button class="g" onclick="this.parentNode.remove();cobResta()">Quitar esta forma de pago</button></div>`;
+const esCliCC=o=>o.condicion_pago==='Cuenta corriente'||ccs.some(c=>c.cliente_id===o.cliente_id);
+function cobPlan(){
+  const o=orders.find(x=>x.id==cobId);
+  const ls=[...document.querySelectorAll('.cl')].map(d=>({d,m:d.querySelector('.cm').value,monto:+d.querySelector('.cmo').value||0}));
+  const cc=ls.filter(l=>l.m==='cuenta_corriente').reduce((s,l)=>s+l.monto,0);
+  let need=Math.max(0,cobBase-cc);const acts=[];
+  ls.filter(l=>l.m!=='cuenta_corriente').forEach(l=>{
+    const take=Math.min(l.monto,need);need-=take;const ex=l.monto-take;
+    if(take>0.005)acts.push({t:'pedido',m:l.m,monto:take,d:l.d});
+    if(ex>0.005)acts.push({t:'exceso',m:l.m,monto:ex,d:l.d});
+  });
+  ls.filter(l=>l.m==='cuenta_corriente'&&l.monto>0.005).forEach(l=>acts.push({t:'cc',m:'cuenta_corriente',monto:l.monto,d:l.d}));
+  const falta=need>0.005?need:0;
+  if(falta&&esCliCC(o))acts.push({t:'saldo',m:'cuenta_corriente',monto:falta,d:null});
+  return {o,acts,falta,ccAuto:falta>0&&esCliCC(o)};
+}
 function cobResta(){
-  const t=[...document.querySelectorAll('.cmo')].reduce((s,i)=>s+(+i.value||0),0),r=cobBase-t;
-  Q('#cres').innerHTML=r>0.005?`Falta cargar: <b>${M(r)}</b>`:r<-0.005?`<span style="color:#b91c1c">Cargaste ${M(-r)} de más</span>`:'<b>Completo ✓</b>';
+  const p=cobPlan(),ex=p.acts.filter(a=>a.t==='exceso').reduce((s,a)=>s+a.monto,0);
+  let h=p.falta?(p.ccAuto?`Quedan <b>${M(p.falta)}</b> en la cuenta corriente del cliente`:`Falta cargar: <b>${M(p.falta)}</b>`):'<b>Completo ✓</b>';
+  if(ex>0.005)h+=`<br><small>De más: <b>${M(ex)}</b> se acredita en la cuenta corriente del cliente.</small>`;
+  Q('#cres').innerHTML=h;
 }
 function vCobF(){
   const o=orders.find(x=>x.id==cobId),c=o.clientes||{};cobBase=Math.max(0,valEnt(o)-cobCargado(o));
@@ -218,26 +236,35 @@ async function cobGuardar(){
   if(!ls.length)return toast('Agregá al menos una forma de pago');
   if(ls.some(l=>!(l.monto>0)))return toast('Poné el monto en cada forma de pago');
   if(ls.some(l=>l.m==='transferencia'&&!l.fs.length))return toast('Falta la foto del comprobante de la transferencia');
+  const p=cobPlan(),o=p.o,nota=Q('#cn').value.trim()||null;
+  const lab={pedido:'para el pedido',exceso:'a la cuenta corriente del cliente (excedente)',cc:'queda en cuenta corriente',saldo:'queda en cuenta corriente (saldo del pedido)'};
+  if(!confirm('Se va a registrar:\n\n'+p.acts.map(a=>`• ${MT[a.m]} ${M(a.monto)} ${lab[a.t]}`).join('\n')+(p.falta&&!p.ccAuto?`\n\nOJO: faltan ${M(p.falta)} por cobrar de este pedido.`:'')+'\n\n¿Confirmás?'))return;
   const b=Q('#cbtn');b.disabled=true;let ok=0;
   try{
-    for(const l of ls){
-      let path=null;
-      if(l.m==='transferencia'){
-        const ps=[];
+    // subir fotos una sola vez por línea
+    const paths=new Map();
+    for(const a of p.acts){
+      if(a.d&&a.m==='transferencia'&&!paths.has(a.d)){
+        const l=ls[[...document.querySelectorAll('.cl')].indexOf(a.d)],ps=[];
         for(const f of l.fs){
-          const blob=await imgChica(f),p=me.id+'/'+crypto.randomUUID()+'.jpg';
-          const up=await SB.storage.from('comprobantes').upload(p,blob,{contentType:'image/jpeg'});if(up.error)throw up.error;ps.push(p);
+          const blob=await imgChica(f),pt=me.id+'/'+crypto.randomUUID()+'.jpg';
+          const up=await SB.storage.from('comprobantes').upload(pt,blob,{contentType:'image/jpeg'});if(up.error)throw up.error;ps.push(pt);
         }
-        path=ps.join(',');
+        paths.set(a.d,ps.join(','));
       }
-      const r=await SB.rpc('cobro_registrar',{p_pedido:cobId,p_metodo:l.m,p_monto:l.monto,p_comprobante:path,p_nota:Q('#cn').value.trim()||null});
+    }
+    for(const a of p.acts){
+      const path=a.d?paths.get(a.d)||null:null;
+      const r=a.t==='exceso'
+        ?await SB.rpc('cc_pago_registrar',{p_cliente:o.cliente_id,p_metodo:a.m,p_monto:a.monto,p_comprobante:path,p_nota:('Excedente del pedido #'+o.numero+(nota?' · '+nota:''))})
+        :await SB.rpc('cobro_registrar',{p_pedido:cobId,p_metodo:a.m,p_monto:a.monto,p_comprobante:path,p_nota:nota});
       if(r.error)throw r.error;ok++;
     }
-    toast(ls.length>1?'Cobros registrados, quedan pendientes de verificación':'Cobro registrado, queda pendiente de verificación');
+    toast('Registrado. Queda pendiente de verificación');
     view=me.rol==='repartidor'?'rep':'cobr';await loadData();render();
   }catch(e){
     b.disabled=false;
-    if(ok){await loadData();toast('Se guardaron '+ok+' de '+ls.length+'. Error: '+(e.message||e)+'. Volvé a abrir el cobro y cargá lo que falta.');view=me.rol==='repartidor'?'rep':'cobr';render()}
+    if(ok){await loadData();toast('Se guardaron '+ok+' de '+p.acts.length+'. Error: '+(e.message||e)+'. Volvé a abrir el cobro y revisá lo que falta.');view=me.rol==='repartidor'?'rep':'cobr';render()}
     else toast(e.message||'No se pudo guardar');
   }
 }
