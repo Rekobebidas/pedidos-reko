@@ -41,6 +41,7 @@ const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const M=n=>'$'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],cobros=[],ccs=[],ccp=[],ccA={},ccCli=null,cobId=null,filtro='',entId=null,entTipo='',syncing=false;
 const adm=()=>me&&me.rol==='admin';
+const sup=()=>me&&me.es_super===true;
 const arm=()=>me&&(me.rol==='admin'||me.rol==='armado');
 const can=p=>me&&(me.rol==='admin'||me['puede_'+p]);
 const EN=e=>({en_reparto:'en reparto',revision:'revisión'}[e]||e);
@@ -164,6 +165,7 @@ function vMis(){
     if(arm()&&o.estado==='autorizado')b.push(`<button onclick="rpc('armado_marcar',{p_id:'${o.id}'},'Marcado como armado')">Marcar armado</button>`);
     if(arm()&&o.estado==='armado')b.push(`<select id="rp_${o.id}"><option value="">Repartidor…</option>${reps.map(r=>`<option value="${r.id}">${E(r.nombre)}</option>`).join('')}</select><button onclick="asignar('${o.id}')">Enviar a reparto</button>`);
     if(arm()&&o.estado==='revision')b.push(`<button onclick="rpc('revision_resolver',{p_id:'${o.id}',p_accion:'reprogramar'},'Vuelve a armado')">Reprogramar</button><button class="g" onclick="if(confirm('¿Descartar el pedido?'))rpc('revision_resolver',{p_id:'${o.id}',p_accion:'descartar'},'Descartado')">Descartar</button>`);
+    if(sup())b.push(`<button class="g" style="color:#b91c1c" onclick="eliminar('${o.id}')">Eliminar pedido</button>`);
     if(adm())b.push(`<button class="g" onclick="copiar('${o.id}')">Copiar datos</button>`);
     return `<div class="card"><details><summary><b>#${o.numero} ${E(c.nombre_local)}</b> <span class="tag">${E(EN(o.estado))}</span>${o.reimprimir?' <span class="tag">reimprimir</span>':''}<br><small>${new Date(o.creado_en).toLocaleDateString('es-AR')} · ${M(o.total)}${me.rol!=='vendedor'?' · '+E((o.vend||{}).nombre):''}</small></summary>
 <p>${(o.pedido_items||[]).map(i=>`${i.cantidad} × ${E(i.nombre)} (${E(i.sku)}) — ${M(i.cantidad*i.precio_unitario)}`).join('<br>')}</p>
@@ -287,6 +289,13 @@ function vCobr(){
   +`<b>Cuenta corriente de clientes</b>`+(ccs.map(c=>`<div class="card"><b>${E(c.nombre_local)}</b><br><small>Debe ${M(c.deuda)} · Pagó ${M(c.pagado)}</small><p class="tot">Saldo: ${M(c.saldo)}</p><div><button class="g" onclick="ccForm('${c.cliente_id}')">Registrar pago</button></div></div>`).join('')||'<p>Ningún cliente tiene cuenta corriente todavía.</p>')
   +`<b>Pedidos entregados con saldo (${deben.length})</b>`+(deben.map(o=>`<div class="card"><b>#${o.numero} ${E((o.clientes||{}).nombre_local)}</b><br><small>Entregado ${M(valEnt(o))} · Verificado ${M(cobVer(o))} · Saldo ${M(valEnt(o)-cobVer(o))}</small><div><button class="g" onclick="cobForm('${o.id}')">Registrar cobro</button></div></div>`).join('')||'<p>Sin saldos pendientes.</p>')
   +`<b>Comisiones</b><div class="card">${vs.map(n=>`<div class="row"><div><b>${E(n)}</b></div><div>Generada ${M(gen[n]||0)}<br><small>Pendiente ${M(pen[n]||0)}</small></div></div>`).join('')||'<small>Todavía no hay pedidos entregados.</small>'}<small>La comisión se genera cuando el cobro del pedido está verificado por completo. Se calcula sobre lo entregado. Solo generan comisión los pedidos cargados cuando el usuario tenía rol vendedor.</small></div>`;
+}
+async function eliminar(id){
+  const o=orders.find(x=>x.id==id);if(!o)return;
+  const nc=cobros.filter(c=>c.pedido_id===id).length;
+  if(!confirm(`¿Eliminar el pedido #${o.numero} de ${(o.clientes||{}).nombre_local||''}?${nc?`\n\nATENCIÓN: tiene ${nc} cobro(s) cargado(s) que también se van a eliminar.`:''}\n\nQueda una copia de respaldo en la base de datos.`))return;
+  const m=prompt('Motivo de la eliminación (opcional):','');if(m===null)return;
+  rpc('eliminar_pedido',{p_id:id,p_motivo:m},'Pedido eliminado');
 }
 async function asignar(id){
   const v=Q('#rp_'+id).value;if(!v)return toast('Elegí un repartidor');
@@ -554,7 +563,7 @@ function vUsr(){
     return `<div class="card"><b>${E(u.nombre||'(sin nombre)')}</b> <span class="tag">${E(u.rol)}</span>
 <label>Nombre</label><input value="${E(u.nombre)}" onchange="upU('${u.id}',{nombre:this.value})">
 <label>Rol</label><select onchange="upU('${u.id}',{rol:this.value})">${['admin','vendedor','armado','repartidor'].map(r=>`<option ${r==u.rol?'selected':''}>${r}</option>`).join('')}</select>
-${chk(u,'activo','Activo')}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
+${chk(u,'activo','Activo')}${sup()&&u.rol==='admin'?chk(u,'es_super','Supra administrador (puede eliminar pedidos)'):''}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
 ${u.rol==='vendedor'?chk(u,'todos_los_productos','Puede vender todos los productos')+(u.todos_los_productos?'':`<label>Productos habilitados</label>${prods.map(p=>`<label><input type="checkbox" style="width:auto" ${mine.includes(p.id)?'checked':''} onchange="togP('${u.id}','${p.id}',this.checked)"> ${E(p.nombre)} <small>${E(p.sku)}</small></label>`).join('')}`):''}</div>`}).join('')||'<p>Sin usuarios.</p>';
 }
 async function upU(id,f){
