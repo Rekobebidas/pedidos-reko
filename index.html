@@ -440,8 +440,8 @@ async function pdfTicket(id){
 }
 
 /* ===== REPORTES ===== */
-let rp={tipo:'mes',per:'anio',desde:'',hasta:'',est:'aut',cli:'',res:null};
-const RT=[['mes','Ventas por mes'],['anio','Ventas por año'],['prod','Ventas por producto (ranking por importe)'],['masv','Productos más vendidos (por unidades)'],['cli','Ventas por cliente (ranking)'],['vend','Ventas por vendedor'],['cc','Cuentas corrientes (saldos de clientes)'],['ec','Estado de cuenta de un cliente']];
+let rp={tipo:'mes',per:'anio',desde:'',hasta:'',est:'aut',cli:'',fcli:'',fprod:'',res:null};
+const RT=[['mes','Ventas por mes'],['anio','Ventas por año'],['prod','Ventas por producto (ranking por importe)'],['masv','Productos más vendidos (por unidades)'],['cli','Ventas por cliente (ranking)'],['vend','Ventas por vendedor'],['cliprod','Productos que compra cada cliente (con fechas)'],['prodcli','Clientes que compran cada producto (con fechas)'],['cc','Cuentas corrientes (saldos de clientes)'],['ec','Estado de cuenta de un cliente']];
 const EST_AUT=['autorizado','armado','en_reparto','entregado','revision'],EST_ENT=['entregado','revision'];
 const ymd=d=>d.toLocaleDateString('sv-SE');
 function rangoPer(p){
@@ -475,6 +475,20 @@ function buildReport(tipo,lines){
     const g=agrupar(lines,l=>l.cli).sort((a,b)=>b.t-a.t);
     return {cols:[['#','n'],['Cliente','s'],['Pedidos','n'],['Importe','m'],['% del total','p']],rows:g.map((x,i)=>[i+1,x.k,x.ped.size,x.t,pct(x.t)]),total:['','TOTAL',pedT,tot,tot?100:0]};
   }
+  if(tipo==='cliprod'||tipo==='prodcli'){
+    const A=tipo==='cliprod'?'cli':'prod',B=tipo==='cliprod'?'prod':'cli';
+    const dm=f=>f.slice(8,10)+'/'+f.slice(5,7)+'/'+f.slice(2,4);
+    const top={};
+    lines.forEach(l=>{const x=top[l[A]]||(top[l[A]]={n:l[A],u:0,t:0,sub:{}});x.u+=l.q;x.t+=l.t;
+      const y=x.sub[l[B]]||(x.sub[l[B]]={n:l[B],u:0,t:0,p:new Set(),f:new Set()});y.u+=l.q;y.t+=l.t;y.p.add(l.pid);y.f.add(l.f)});
+    const rows=[];
+    Object.values(top).sort((a,b)=>tipo==='prodcli'?b.u-a.u:b.t-a.t).forEach(x=>{
+      Object.values(x.sub).sort((a,b)=>b.u-a.u||b.t-a.t).forEach((y,i)=>{
+        const fs=[...y.f].sort();rows.push([x.n,i+1,y.n,y.u,y.t,y.p.size,dm(fs[fs.length-1]),fs.map(dm).join(', ')]);
+      });
+    });
+    return {cols:[[tipo==='cliprod'?'Cliente':'Producto','s'],['#','n'],[tipo==='cliprod'?'Producto':'Cliente','s'],['Unidades','n'],['Importe','m'],['Pedidos','n'],['Última compra','s'],['Fechas de compra','s']],rows,total:['','','TOTAL',uT,tot,pedT,'','']};
+  }
   const g=agrupar(lines,l=>l.vend||'-').sort((a,b)=>b.t-a.t);
   return {cols:[['#','n'],['Vendedor','s'],['Pedidos','n'],['Importe','m'],['% del total','p']],rows:g.map((x,i)=>[i+1,x.k,x.ped.size,x.t,pct(x.t)]),total:['','TOTAL',pedT,tot,tot?100:0]};
 }
@@ -495,7 +509,7 @@ function vRepo(){
 ${rp.tipo==='ec'?`<label>Cliente</label><select onchange="rp.cli=this.value"><option value="">Elegir…</option>${[...ccs.map(c=>({id:c.cliente_id,n:c.nombre_local})),...cls.filter(c=>!ccs.some(x=>x.cliente_id===c.id)).map(c=>({id:c.id,n:c.nombre_local}))].map(c=>`<option value="${c.id}" ${rp.cli===c.id?'selected':''}>${E(c.n)}</option>`).join('')}</select>`:''}
 ${necesitaPer&&rp.tipo!=='ec'?`<label>Período</label><select onchange="rp.per=this.value;if(this.value!=='custom'){const r=rangoPer(this.value);rp.desde=ymd(r[0]);rp.hasta=ymd(r[1])}vRepo()">${per.map(p=>`<option value="${p[0]}" ${rp.per===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
 ${rp.per==='custom'?`<label>Desde</label><input type="date" value="${rp.desde}" onchange="rp.desde=this.value"><label>Hasta</label><input type="date" value="${rp.hasta}" onchange="rp.hasta=this.value">`:''}
-<label>Qué pedidos cuentan</label><select onchange="rp.est=this.value"><option value="aut" ${rp.est==='aut'?'selected':''}>Autorizados en adelante (ventas confirmadas)</option><option value="ent" ${rp.est==='ent'?'selected':''}>Solo entregados (por lo realmente entregado)</option><option value="todos" ${rp.est==='todos'?'selected':''}>Todos, incluso pendientes</option></select>`:''}
+${rp.tipo==='cliprod'?`<label>Cliente</label><select onchange="rp.fcli=this.value"><option value="">Todos los clientes</option>${[...new Set(cls.map(c=>c.nombre_local))].sort().map(n=>`<option ${rp.fcli===n?'selected':''}>${E(n)}</option>`).join('')}</select>`:''}${rp.tipo==='prodcli'?`<label>Producto</label><select onchange="rp.fprod=this.value"><option value="">Todos los productos</option>${[...new Set(prods.map(p=>p.nombre))].sort().map(n=>`<option ${rp.fprod===n?'selected':''}>${E(n)}</option>`).join('')}</select>`:''}<label>Qué pedidos cuentan</label><select onchange="rp.est=this.value"><option value="aut" ${rp.est==='aut'?'selected':''}>Autorizados en adelante (ventas confirmadas)</option><option value="ent" ${rp.est==='ent'?'selected':''}>Solo entregados (por lo realmente entregado)</option><option value="todos" ${rp.est==='todos'?'selected':''}>Todos, incluso pendientes</option></select>`:''}
 <button class="big" id="rgo" onclick="repoGenerar()">Generar reporte</button></div><div id="rres">${rp.res?repoHtml(rp.res):''}</div>`;
 }
 function repoHtml(r){
@@ -533,8 +547,9 @@ async function repoGenerar(){
         const q=rp.est==='ent'?(+i.cantidad_entregada||0):+i.cantidad;
         if(q>0)lines.push({pid:p.id,f:ymd(new Date(p.creado_en)),cli:(p.clientes||{}).nombre_local||'-',vend:(p.vend||{}).nombre||'-',prod:i.nombre,q,t:q*i.precio_unitario});
       }));
-      const r=buildReport(rp.tipo,lines);
-      res={titulo:t,sub:'Del '+fd(rp.desde)+' al '+fd(rp.hasta)+' · '+(rp.est==='ent'?'Solo entregados':rp.est==='aut'?'Pedidos autorizados en adelante':'Todos los pedidos (sin descartados)'),...r};
+      const fl=rp.tipo==='cliprod'&&rp.fcli?lines.filter(l=>l.cli===rp.fcli):rp.tipo==='prodcli'&&rp.fprod?lines.filter(l=>l.prod===rp.fprod):lines;
+      const r=buildReport(rp.tipo,fl);
+      res={titulo:t+(rp.tipo==='cliprod'&&rp.fcli?' · '+rp.fcli:rp.tipo==='prodcli'&&rp.fprod?' · '+rp.fprod:''),sub:'Del '+fd(rp.desde)+' al '+fd(rp.hasta)+' · '+(rp.est==='ent'?'Solo entregados':rp.est==='aut'?'Pedidos autorizados en adelante':'Todos los pedidos (sin descartados)'),...r};
     }
     rp.res=res;Q('#rres').innerHTML=repoHtml(res);
   }catch(e){toast(e.message||'No se pudo generar')}
