@@ -38,7 +38,7 @@ const SB=supabase.createClient('https://xjafdoieponfxocwyszn.supabase.co','sb_pu
 const Q=s=>document.querySelector(s),L=k=>JSON.parse(localStorage.getItem(k)||'null'),S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const M=n=>'$'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],filtro='',entId=null,entTipo='',syncing=false;
+let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],cobros=[],cobId=null,filtro='',entId=null,entTipo='',syncing=false;
 const adm=()=>me&&me.rol==='admin';
 const arm=()=>me&&(me.rol==='admin'||me.rol==='armado');
 const can=p=>me&&(me.rol==='admin'||me['puede_'+p]);
@@ -72,6 +72,7 @@ async function loadData(){
   if(p.data){prods=p.data;S('prods',prods)}
   if(c.data){cls=c.data;S('cls',cls)}
   if(o.data){orders=o.data;S('orders',orders)}else if(o.error)toast('Error al cargar pedidos: '+o.error.message);
+  {const r=await SB.from('cobros').select('*,reg:profiles!cobros_registrado_por_fkey(nombre)').order('registrado_en',{ascending:false});if(r.data)cobros=r.data}
   if(arm()){const r=await SB.rpc('lista_repartidores');if(r.data)reps=r.data}
   if(adm()){
     const [u,v]=await Promise.all([SB.from('profiles').select('*').order('nombre'),SB.from('vendedor_productos').select('*')]);
@@ -101,9 +102,9 @@ function render(){
   if(!vende&&view==='nuevo')view=me.rol==='repartidor'?'rep':'mis';
   if(me.rol==='repartidor'&&view==='mis')view='rep';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['prod','Productos'],['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cobr','Cobranzas'],['prod','Productos'],['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
-  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt})[view]();
+  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr})[view]();
 }
 function vNuevo(){
   const act=prods.filter(p=>p.activo);
@@ -162,6 +163,58 @@ function vMis(){
 <p>${(o.pedido_items||[]).map(i=>`${i.cantidad} × ${E(i.nombre)} (${E(i.sku)}) — ${M(i.cantidad*i.precio_unitario)}`).join('<br>')}</p>
 <small>${E(c.calle)} ${E(c.numero)}, ${E(c.localidad)}, ${E(c.ciudad)} · Tel ${E(c.telefono)}<br>Pago: ${E(o.condicion_pago)}${o.observaciones?'<br>Obs: '+E(o.observaciones):''}${o.fecha_entrega?'<br>Entrega: '+E(o.fecha_entrega):''}${o.estado==='revision'?'<br>Resultado: '+E(o.resultado||'')+' · '+E(o.motivo||'')+' · Devuelto a: '+E(o.devuelto_a||''):''}</small><div>${b.join('')}</div></details></div>`}).join('')||(q.length?'':'<p>Todavía no hay pedidos.</p>'));
 }
+const valEnt=o=>['entregado','revision'].includes(o.estado)?(o.pedido_items||[]).reduce((s,i)=>s+(+i.cantidad_entregada||0)*i.precio_unitario,0):0;
+const comEnt=o=>(o.pedido_items||[]).reduce((s,i)=>s+(+i.cantidad_entregada||0)*i.precio_unitario*(+i.comision_pct||0)/100,0);
+const cobDe=(o,f)=>cobros.filter(c=>c.pedido_id===o.id&&f(c)).reduce((s,c)=>s+(+c.monto),0);
+const cobVer=o=>cobDe(o,c=>c.estado==='verificado'&&c.metodo!=='cuenta_corriente');
+const cobCargado=o=>cobDe(o,c=>c.estado!=='rechazado');
+const pagado=o=>valEnt(o)>0&&cobVer(o)+0.005>=valEnt(o);
+async function imgChica(f){
+  const u=URL.createObjectURL(f),im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+  const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.7));
+}
+function cobForm(id){cobId=id;view='cobf';render()}
+function vCobF(){
+  const o=orders.find(x=>x.id==cobId),c=o.clientes||{},resta=Math.max(0,valEnt(o)-cobCargado(o));
+  Q('#main').innerHTML=`<div class="card"><b>Cobro · #${o.numero} ${E(c.nombre_local)}</b><br><small>Entregado: ${M(valEnt(o))} · Ya cargado: ${M(cobCargado(o))} · Falta: ${M(resta)}</small>
+<label>Forma de cobro</label><select id="cm" onchange="Q('#cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia (con foto del comprobante)</option><option value="cuenta_corriente">Cuenta corriente (queda debiendo)</option></select>
+<label>Monto</label><input id="cmo" type="number" step="0.01" inputmode="decimal" value="${resta.toFixed(2)}">
+<div id="cf" style="display:none"><label>Foto del comprobante</label><input id="cfo" type="file" accept="image/*"></div>
+<label>Nota (opcional)</label><textarea id="cn" rows="2"></textarea></div>
+<button class="big" id="cbtn" onclick="cobGuardar()">Guardar cobro</button><button class="big g" onclick="view='rep';render()">Cancelar</button>`;
+}
+async function cobGuardar(){
+  const m=Q('#cm').value,monto=+Q('#cmo').value;if(!(monto>0))return toast('Poné el monto');
+  const b=Q('#cbtn');b.disabled=true;let path=null;
+  try{
+    if(m==='transferencia'){
+      const f=Q('#cfo').files[0];if(!f){b.disabled=false;return toast('Sacá la foto del comprobante')}
+      const blob=await imgChica(f);path=me.id+'/'+crypto.randomUUID()+'.jpg';
+      const up=await SB.storage.from('comprobantes').upload(path,blob,{contentType:'image/jpeg'});if(up.error)throw up.error;
+    }
+    const r=await SB.rpc('cobro_registrar',{p_pedido:cobId,p_metodo:m,p_monto:monto,p_comprobante:path,p_nota:Q('#cn').value.trim()||null});
+    if(r.error)throw r.error;
+    toast('Cobro registrado, queda pendiente de verificación');view=me.rol==='repartidor'?'rep':'cobr';await loadData();render();
+  }catch(e){b.disabled=false;toast(e.message||'No se pudo guardar')}
+}
+async function verComp(path){
+  const r=await SB.storage.from('comprobantes').createSignedUrl(path,300);
+  if(r.error)return toast(r.error.message);window.open(r.data.signedUrl,'_blank');
+}
+const MT={efectivo:'Efectivo',transferencia:'Transferencia',cuenta_corriente:'Cuenta corriente'};
+function vCobr(){
+  const pend=cobros.filter(c=>c.estado==='pendiente');
+  const ent=orders.filter(o=>['entregado','revision'].includes(o.estado));
+  const deben=ent.filter(o=>!pagado(o));
+  const gen={},pen={};
+  ent.forEach(o=>{const n=(o.vend||{}).nombre||'-';if(pagado(o))gen[n]=(gen[n]||0)+comEnt(o);else pen[n]=(pen[n]||0)+comEnt(o)});
+  const vs=[...new Set([...Object.keys(gen),...Object.keys(pen)])];
+  Q('#main').innerHTML=`<b>Cobros para verificar (${pend.length})</b>`+(pend.map(c=>{const o=orders.find(x=>x.id===c.pedido_id)||{};return `<div class="card"><b>#${o.numero||''} ${E((o.clientes||{}).nombre_local||'')}</b> <span class="tag">${E(MT[c.metodo])}</span><br><small>${M(c.monto)} · cargó ${E((c.reg||{}).nombre||'')} · ${new Date(c.registrado_en).toLocaleString('es-AR')}${c.nota?'<br>'+E(c.nota):''}</small><div>${c.comprobante_path?`<button class="g" onclick="verComp('${c.comprobante_path}')">Ver comprobante</button>`:''}<button onclick="rpc('cobro_verificar',{p_id:'${c.id}',p_ok:true},'Cobro verificado')">Verificar</button><button class="g" onclick="if(confirm('¿Rechazar este cobro?'))rpc('cobro_verificar',{p_id:'${c.id}',p_ok:false},'Cobro rechazado')">Rechazar</button></div></div>`}).join('')||'<p>No hay cobros pendientes.</p>')
+  +`<b>Pedidos entregados con saldo (${deben.length})</b>`+(deben.map(o=>`<div class="card"><b>#${o.numero} ${E((o.clientes||{}).nombre_local)}</b><br><small>Entregado ${M(valEnt(o))} · Verificado ${M(cobVer(o))} · Saldo ${M(valEnt(o)-cobVer(o))}</small><div><button class="g" onclick="cobForm('${o.id}')">Registrar cobro</button></div></div>`).join('')||'<p>Sin saldos pendientes.</p>')
+  +`<b>Comisiones</b><div class="card">${vs.map(n=>`<div class="row"><div><b>${E(n)}</b></div><div>Generada ${M(gen[n]||0)}<br><small>Pendiente ${M(pen[n]||0)}</small></div></div>`).join('')||'<small>Todavía no hay pedidos entregados.</small>'}<small>La comisión se genera cuando el cobro del pedido está verificado por completo. Se calcula sobre lo entregado.</small></div>`;
+}
 async function asignar(id){
   const v=Q('#rp_'+id).value;if(!v)return toast('Elegí un repartidor');
   rpc('armado_asignar',{p_id:id,p_rep:v},'Enviado a reparto');
@@ -169,10 +222,15 @@ async function asignar(id){
 function vRep(){
   const mine=orders.filter(o=>o.estado==='en_reparto');
   const done=orders.filter(o=>['entregado','revision'].includes(o.estado)).slice(0,15);
-  const card=(o,act)=>{const c=o.clientes||{};return `<div class="card"><b>#${o.numero} ${E(c.nombre_local)}</b> <span class="tag">${E(EN(o.estado))}</span><br><small>${E(c.calle)} ${E(c.numero)}, ${E(c.localidad)}, ${E(c.ciudad)}<br>Tel <a href="tel:${E(c.telefono)}">${E(c.telefono)}</a>${c.contacto?' · '+E(c.contacto):''}<br>Pago: ${E(o.condicion_pago)} · Total ${M(o.total)}${o.observaciones?'<br>Obs: '+E(o.observaciones):''}</small><p>${(o.pedido_items||[]).map(i=>`${i.cantidad} × ${E(i.nombre)}`).join('<br>')}</p>${act?`<div><button onclick="entTotal('${o.id}')">Entregado total</button><button class="g" onclick="entForm('${o.id}','parcial')">Entrega parcial</button><button class="g" onclick="entForm('${o.id}','no_entregado')">No entregado</button></div>`:''}</div>`};
+  const card=(o,act)=>{const c=o.clientes||{};return `<div class="card"><b>#${o.numero} ${E(c.nombre_local)}</b> <span class="tag">${E(EN(o.estado))}</span><br><small>${E(c.calle)} ${E(c.numero)}, ${E(c.localidad)}, ${E(c.ciudad)}<br>Tel <a href="tel:${E(c.telefono)}">${E(c.telefono)}</a>${c.contacto?' · '+E(c.contacto):''}<br>Pago: ${E(o.condicion_pago)} · Total ${M(o.total)}${o.observaciones?'<br>Obs: '+E(o.observaciones):''}</small><p>${(o.pedido_items||[]).map(i=>`${i.cantidad} × ${E(i.nombre)}`).join('<br>')}</p>${!act?`<div><small>Cobrado/cargado: ${M(cobCargado(o))} de ${M(valEnt(o))}</small><br><button onclick="cobForm('${o.id}')">Registrar cobro</button></div>`:''}${act?`<div><button onclick="entTotal('${o.id}')">Entregado total</button><button class="g" onclick="entForm('${o.id}','parcial')">Entrega parcial</button><button class="g" onclick="entForm('${o.id}','no_entregado')">No entregado</button></div>`:''}</div>`};
   Q('#main').innerHTML=`<b>Para entregar hoy (${mine.length})</b>`+(mine.map(o=>card(o,true)).join('')||'<p>No tenés entregas pendientes.</p>')+(done.length?`<b>Últimas entregas</b>`+done.map(o=>card(o,false)).join(''):'');
 }
-function entTotal(id){if(confirm('¿Confirmás que se entregó todo el pedido?'))rpc('entrega_registrar',{p_id:id,p_resultado:'total',p_items:[],p_motivo:null,p_devuelto:null},'Entrega registrada')}
+async function entTotal(id){
+  if(!confirm('¿Confirmás que se entregó todo el pedido?'))return;
+  const r=await SB.rpc('entrega_registrar',{p_id:id,p_resultado:'total',p_items:[],p_motivo:null,p_devuelto:null});
+  if(r.error)return toast(r.error.message);
+  await loadData();toast('Entrega registrada. Cargá el cobro');cobForm(id);
+}
 function entForm(id,t){entId=id;entTipo=t;view='ent';render()}
 function vEnt(){
   const o=orders.find(x=>x.id==entId),c=o.clientes||{};
