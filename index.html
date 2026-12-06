@@ -41,6 +41,7 @@ const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const M=n=>'$'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],cobros=[],ccs=[],ccp=[],ccA={},ccCli=null,cobId=null,filtro='',entId=null,entTipo='',syncing=false;
 const adm=()=>me&&me.rol==='admin';
+const gest=()=>adm()&&!me.ocultar_gestion;
 const sup=()=>me&&me.es_super===true;
 const arm=()=>me&&(me.rol==='admin'||me.rol==='armado');
 const can=p=>me&&(me.rol==='admin'||me['puede_'+p]);
@@ -108,9 +109,10 @@ function render(){
   const vende=['admin','vendedor'].includes(me.rol);
   if(!vende&&view==='nuevo')view=me.rol==='repartidor'?'rep':'mis';
   if(me.rol==='repartidor'&&view==='mis')view='rep';
+  if(['repo','prod','usr'].includes(view)&&!gest())view='mis';
   if((view==='cobr'||view==='ccf'||view==='cobf')&&me.rol!=='repartidor'&&!sup())view='mis';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(adm()?[['repo','Reportes'],['prod','Productos'],['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos'],['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
   ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo})[view]();
 }
@@ -194,7 +196,7 @@ async function imgChica(f){
 }
 function cobForm(id){cobId=id;view='cobf';render()}
 let cobBase=0;
-const lineaCob=()=>`<div class="card cl" style="margin:8px 0;box-shadow:none"><label>Forma de cobro</label><select class="cm" onchange="this.parentNode.querySelector('.cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia (con foto del comprobante)</option><option value="cuenta_corriente">Cuenta corriente (queda debiendo)</option></select><label>Monto</label><input class="cmo" type="number" step="0.01" inputmode="decimal" oninput="cobResta()"><div class="cf" style="display:none"><label>Fotos del comprobante (podés elegir varias)</label><input class="cfo" type="file" accept="image/*" multiple></div><button class="g" onclick="this.parentNode.remove();cobResta()">Quitar esta forma de pago</button></div>`;
+const lineaCob=(m)=>`<div class="card cl" style="margin:8px 0;box-shadow:none"><label>Forma de cobro</label><select class="cm" onchange="this.parentNode.querySelector('.cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo" ${m==='efectivo'?'selected':''}>Efectivo</option><option value="transferencia" ${m==='transferencia'?'selected':''}>Transferencia (con foto del comprobante)</option><option value="cuenta_corriente" ${m==='cuenta_corriente'?'selected':''}>Cuenta corriente (queda debiendo)</option></select><label>Monto</label><input class="cmo" type="number" step="0.01" inputmode="decimal" oninput="cobResta()"><div class="cf" style="display:${m==='transferencia'?'block':'none'}"><label>Fotos del comprobante (podés elegir varias)</label><input class="cfo" type="file" accept="image/*" multiple></div><button class="g" onclick="this.parentNode.remove();cobResta()">Quitar esta forma de pago</button></div>`;
 function cobResta(){
   const t=[...document.querySelectorAll('.cmo')].reduce((s,i)=>s+(+i.value||0),0),r=cobBase-t;
   Q('#cres').innerHTML=r>0.005?`Falta cargar: <b>${M(r)}</b>`:r<-0.005?`<span style="color:#b91c1c">Cargaste ${M(-r)} de más</span>`:'<b>Completo ✓</b>';
@@ -203,8 +205,9 @@ function vCobF(){
   const o=orders.find(x=>x.id==cobId),c=o.clientes||{};cobBase=Math.max(0,valEnt(o)-cobCargado(o));
   Q('#main').innerHTML=`<div class="card"><b>Cobro · #${o.numero} ${E(c.nombre_local)}</b><br><small>Entregado: ${M(valEnt(o))} · Ya cargado: ${M(cobCargado(o))} · Falta: ${M(cobBase)}</small>
 <small><br>Si el cliente paga en partes (por ejemplo una parte en efectivo y otra en transferencia), agregá una forma de pago por cada parte.</small>
-<div id="cls">${lineaCob()}</div>
-<button class="g" onclick="Q('#cls').insertAdjacentHTML('beforeend',lineaCob())">+ Agregar otra forma de pago</button>
+<small><br>El pedido se cargó con condición de pago: <b>${E(o.condicion_pago||'-')}</b>. Podés cambiarla si el cliente pagó distinto.</small>
+<div id="cls">${lineaCob(({'Efectivo':'efectivo','Transferencia':'transferencia','Cuenta corriente':'cuenta_corriente'})[o.condicion_pago]||'efectivo')}</div>
+<button class="g" onclick="Q('#cls').insertAdjacentHTML('beforeend',lineaCob('efectivo'))">+ Agregar otra forma de pago</button>
 <p class="tot" id="cres"></p>
 <label>Nota (opcional)</label><textarea id="cn" rows="2"></textarea></div>
 <button class="big" id="cbtn" onclick="cobGuardar()">Guardar cobro</button><button class="big g" onclick="view='rep';render()">Cancelar</button>`;
@@ -564,7 +567,7 @@ function vUsr(){
     return `<div class="card"><b>${E(u.nombre||'(sin nombre)')}</b> <span class="tag">${E(u.es_super?'supra admin':u.rol)}</span>
 <label>Nombre</label><input value="${E(u.nombre)}" onchange="upU('${u.id}',{nombre:this.value})">
 <label>Rol</label><select onchange="setRol('${u.id}',this.value)">${[['admin','admin'],...(sup()||u.es_super?[['superadmin','supra administrador']]:[]),['vendedor','vendedor'],['armado','armado'],['repartidor','repartidor']].map(r=>`<option value="${r[0]}" ${r[0]==(u.es_super&&u.rol==='admin'?'superadmin':u.rol)?'selected':''}>${r[1]}</option>`).join('')}</select>
-${chk(u,'activo','Activo')}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
+${chk(u,'activo','Activo')}${sup()&&u.rol==='admin'&&!u.es_super?chk(u,'ocultar_gestion','Ocultar Reportes, Productos y Usuarios (administrador operativo)'):''}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
 ${u.rol==='vendedor'?chk(u,'todos_los_productos','Puede vender todos los productos')+(u.todos_los_productos?'':`<label>Productos habilitados</label>${prods.map(p=>`<label><input type="checkbox" style="width:auto" ${mine.includes(p.id)?'checked':''} onchange="togP('${u.id}','${p.id}',this.checked)"> ${E(p.nombre)} <small>${E(p.sku)}</small></label>`).join('')}`):''}</div>`}).join('')||'<p>Sin usuarios.</p>';
 }
 function setRol(id,v){
