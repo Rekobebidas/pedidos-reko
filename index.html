@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<title>Pedidos Reko</title>
+<title>SGR-R</title>
 <style>
 :root{--bg:#f4f5f7;--c:#fff;--t:#1a1a1a;--m:#666;--p:#0f766e;--b:#d6d6d6}
 @media(prefers-color-scheme:dark){:root{--bg:#121212;--c:#1e1e1e;--t:#eee;--m:#9a9a9a;--b:#383838}}
@@ -102,7 +102,7 @@ async function sync(){
 function go(v){view=v;render()}
 function render(){
   const A=Q('#app');
-  if(!me){A.innerHTML=`<main><div class="card"><h2>Pedidos Reko</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Contraseña" autocomplete="current-password"><label style="display:flex;gap:8px;align-items:center;margin:6px 0 10px;font-size:14px"><input type="checkbox" style="width:auto;margin:0" onchange="Q('#pw').type=this.checked?'text':'password'"> Mostrar contraseña</label><button class="big" onclick="login()">Ingresar</button></div></main>`;return}
+  if(!me){A.innerHTML=`<main><div class="card"><h2>SGR-R</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Contraseña" autocomplete="current-password"><label style="display:flex;gap:8px;align-items:center;margin:6px 0 10px;font-size:14px"><input type="checkbox" style="width:auto;margin:0" onchange="Q('#pw').type=this.checked?'text':'password'"> Mostrar contraseña</label><button class="big" onclick="login()">Ingresar</button></div></main>`;return}
   const vende=['admin','vendedor'].includes(me.rol);
   if(!vende&&view==='nuevo')view=me.rol==='repartidor'?'rep':'mis';
   if(me.rol==='repartidor'&&view==='mis')view='rep';
