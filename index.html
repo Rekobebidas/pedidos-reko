@@ -25,7 +25,7 @@ nav button{flex:1;background:none;color:var(--m);border-radius:0;padding:14px 4p
 nav button.on{color:var(--p);font-weight:700}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--b)}
 .row input{width:80px;flex:none}
-.tot{font-size:18px;font-weight:700;text-align:right}
+.tot{font-size:14px;font-weight:700;text-align:right}
 small{color:var(--m)}
 .tag{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--b)}
 summary{cursor:pointer}
@@ -158,7 +158,7 @@ function vMis(){
     const c=o.clientes||{};
     const b=[];
     if(o.estado==='pendiente'&&can('autorizar'))b.push(`<button onclick="rpc('autorizar_pedido',{p_id:'${o.id}'},'Autorizado')">Autorizar</button>`);
-    if(!['pendiente','descartado'].includes(o.estado)&&can('imprimir'))b.push(`<button class="g" onclick="imprimir('${o.id}')">${o.impreso_en&&!o.reimprimir?'Reimprimir':'Imprimir'} ticket</button>`);
+    if(!['pendiente','descartado'].includes(o.estado)&&can('imprimir'))b.push(`<button class="g" onclick="imprimir('${o.id}')">${o.impreso_en&&!o.reimprimir?'Reimprimir':'Imprimir'} ticket</button><button class="g" onclick="pdfTicket('${o.id}')">Descargar PDF</button>`);
     if(can('modificar')&&['pendiente','autorizado','armado'].includes(o.estado))b.push(`<button class="g" onclick="editar('${o.id}')">Modificar</button>`);
     if(arm()&&o.estado==='autorizado')b.push(`<button onclick="rpc('armado_marcar',{p_id:'${o.id}'},'Marcado como armado')">Marcar armado</button>`);
     if(arm()&&o.estado==='armado')b.push(`<select id="rp_${o.id}"><option value="">Repartidor…</option>${reps.map(r=>`<option value="${r.id}">${E(r.nombre)}</option>`).join('')}</select><button onclick="asignar('${o.id}')">Enviar a reparto</button>`);
@@ -305,13 +305,79 @@ async function rpc(fn,args,ok){
   const r=await SB.rpc(fn,args);if(r.error)return toast(r.error.message);
   if(ok)toast(ok);await loadData();render();
 }
+function tkData(o){
+  const c=o.clientes||{};
+  return {num:o.numero,mod:!!o.reimprimir,fecha:new Date(o.creado_en).toLocaleDateString('es-AR'),vend:(o.vend||{}).nombre||'',
+    cli:[c.nombre_local,c.razon_social&&c.razon_social!==c.nombre_local?c.razon_social:''].filter(Boolean),
+    dir:`${c.calle||''} ${c.numero||''}, ${c.localidad||''}${c.ciudad&&c.ciudad!==c.localidad?', '+c.ciudad:''}`,
+    tel:c.telefono||'',contacto:c.contacto||'',
+    items:(o.pedido_items||[]).map(i=>({q:i.cantidad,n:i.nombre,p:i.precio_unitario,t:i.cantidad*i.precio_unitario})),
+    total:o.total,pago:o.condicion_pago,obs:o.observaciones||'',entrega:o.fecha_entrega?new Date(o.fecha_entrega+'T12:00:00').toLocaleDateString('es-AR'):''};
+}
+const nf=n=>Number(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function imprimir(id){
-  const o=orders.find(x=>x.id==id),c=o.clientes||{};
+  const o=orders.find(x=>x.id==id),d=tkData(o);
   const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para imprimir');
-  const rows=(o.pedido_items||[]).map(i=>`<tr><td>${i.cantidad} x ${E(i.nombre)}</td><td align=right>${M(i.cantidad*i.precio_unitario)}</td></tr>`).join('');
-  w.document.write(`<html><head><meta charset=utf-8><title>Pedido ${o.numero}</title><style>@page{size:80mm auto;margin:3mm}body{font:12px monospace;width:72mm;margin:0}td{vertical-align:top}hr{border:0;border-top:1px dashed #000}</style></head><body><b>PEDIDO #${o.numero}</b>${o.reimprimir?' (MODIFICADO)':''}<br>${new Date(o.creado_en).toLocaleDateString('es-AR')} · ${E((o.vend||{}).nombre)}<hr><b>${E(c.nombre_local)}</b><br>${E(c.calle)} ${E(c.numero)}, ${E(c.localidad)}<br>Tel ${E(c.telefono)}<hr><table width=100%>${rows}</table><hr><b>TOTAL ${M(o.total)}</b><br>Pago: ${E(o.condicion_pago)}${o.observaciones?'<br>Obs: '+E(o.observaciones):''}<script>onload=function(){print()}<\/script></body></html>`);
+  const rows=d.items.map(i=>`<div class="it"><div class="l1">${i.q} X $ ${nf(i.p)}</div><div class="l2"><span class="n">${E(i.n)}</span><span class="s"><span>$</span><span>${nf(i.t)}</span></span></div></div>`).join('');
+  w.document.write(`<html><head><meta charset="utf-8"><title>Pedido ${d.num}</title><style>
+@page{size:80mm auto;margin:2mm}
+*{box-sizing:border-box}
+body{font:11px Arial,Helvetica,sans-serif;width:72mm;margin:0 auto;color:#000}
+h1{font-size:16px;margin:0;text-align:center}
+.c{text-align:center}.r{text-align:right;white-space:nowrap}
+hr{border:0;border-top:1px dashed #000;margin:6px 0}
+.it{margin:0 0 9px;font-weight:bold;font-size:10px}.l1{margin-bottom:3px}.l2{display:flex;gap:4px;align-items:flex-start}.n{flex:1;overflow-wrap:anywhere}.s{display:flex;justify-content:space-between;width:25mm;flex:none}
+.tot{font-size:14px;font-weight:bold;text-align:right}
+.cli{font-size:12px;font-weight:bold}
+.bar{position:sticky;top:0;background:#eee;padding:6px;text-align:center}
+@media print{.bar{display:none}}
+</style></head><body>
+<div class="bar"><button onclick="window.print()">Imprimir</button></div>
+<h1>PEDIDO #${d.num}</h1>${d.mod?'<div class="c"><b>** MODIFICADO **</b></div>':''}
+<div class="c">${d.fecha}</div>${d.entrega?`<div class="c">Entrega: ${d.entrega}</div>`:''}
+<hr>${d.cli.map((x,k)=>`<div class="${k?'':'cli'}">${E(x)}</div>`).join('')}<div>${E(d.dir)}</div><div>Tel: ${E(d.tel)}${d.contacto?' · '+E(d.contacto):''}</div>
+<hr>${rows}<hr>
+<div class="tot">TOTAL ${M(d.total)}</div><div>Pago: <b>${E(d.pago)}</b></div>${d.obs?`<hr><div><b>Obs:</b> ${E(d.obs)}</div>`:''}
+<br><br><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
   SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(render);
+}
+async function pdfTicket(id){
+  const o=orders.find(x=>x.id==id),t=tkData(o);
+  try{
+    if(!window.jspdf)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=ok;s.onerror=()=>no(new Error('Necesitás internet para generar el PDF'));document.head.appendChild(s)});
+    const {jsPDF}=window.jspdf,W=80,m=4,tw=W-2*m;
+    const draw=d=>{
+      let y=m;
+      const T=(txt,sz,b,al)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(sz);
+        d.splitTextToSize(String(txt),tw).forEach(l=>{y+=sz*0.42;d.text(l,al==='c'?W/2:al==='r'?W-m:m,y,{align:al==='c'?'center':al==='r'?'right':'left'});y+=sz*0.16})};
+      const hr=()=>{y+=1.5;d.setLineDashPattern([0.7,0.7],0);d.line(m,y,W-m,y);y+=2};
+      T('PEDIDO #'+t.num,13,true,'c');
+      if(t.mod)T('** MODIFICADO **',9,true,'c');
+      T(t.fecha,8,false,'c');
+      if(t.entrega)T('Entrega: '+t.entrega,8,false,'c');
+      hr();
+      t.cli.forEach((x,k)=>T(x,k?8:10,!k,'l'));
+      T(t.dir,8,false,'l');T('Tel: '+t.tel+(t.contacto?' · '+t.contacto:''),8,false,'l');
+      hr();
+      t.items.forEach(i=>{
+        d.setFont('helvetica','bold');d.setFontSize(8);
+        y+=3.4;d.text(i.q+' X $ '+nf(i.p),m,y);y+=1;
+        const ls=d.splitTextToSize(i.n,tw-26);
+        ls.forEach((l,k)=>{y+=3.4;d.text(l,m,y);if(k===0){d.text('$',W-m-22,y);d.text(nf(i.t),W-m,y,{align:'right'})}});
+        y+=2.6;
+      });
+      hr();
+      T('TOTAL '+M(t.total),12,true,'r');
+      T('Pago: '+t.pago,9,true,'l');
+      if(t.obs){hr();T('Obs: '+t.obs,8,false,'l')}
+      return y+m;
+    };
+    const h=draw(new jsPDF({unit:'mm',format:[W,600]}));
+    const doc=new jsPDF({unit:'mm',format:[W,Math.max(h,40)]});draw(doc);
+    doc.save('pedido-'+t.num+'.pdf');
+    SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(render);
+  }catch(e){toast(e.message||'No se pudo generar el PDF')}
 }
 function editar(id){editId=id;view='edit';render()}
 function vEdit(){
