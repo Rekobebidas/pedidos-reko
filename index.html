@@ -190,32 +190,50 @@ async function imgChica(f){
   return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.7));
 }
 function cobForm(id){cobId=id;view='cobf';render()}
+let cobBase=0;
+const lineaCob=()=>`<div class="card cl" style="margin:8px 0;box-shadow:none"><label>Forma de cobro</label><select class="cm" onchange="this.parentNode.querySelector('.cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia (con foto del comprobante)</option><option value="cuenta_corriente">Cuenta corriente (queda debiendo)</option></select><label>Monto</label><input class="cmo" type="number" step="0.01" inputmode="decimal" oninput="cobResta()"><div class="cf" style="display:none"><label>Fotos del comprobante (podés elegir varias)</label><input class="cfo" type="file" accept="image/*" multiple></div><button class="g" onclick="this.parentNode.remove();cobResta()">Quitar esta forma de pago</button></div>`;
+function cobResta(){
+  const t=[...document.querySelectorAll('.cmo')].reduce((s,i)=>s+(+i.value||0),0),r=cobBase-t;
+  Q('#cres').innerHTML=r>0.005?`Falta cargar: <b>${M(r)}</b>`:r<-0.005?`<span style="color:#b91c1c">Cargaste ${M(-r)} de más</span>`:'<b>Completo ✓</b>';
+}
 function vCobF(){
-  const o=orders.find(x=>x.id==cobId),c=o.clientes||{},resta=Math.max(0,valEnt(o)-cobCargado(o));
-  Q('#main').innerHTML=`<div class="card"><b>Cobro · #${o.numero} ${E(c.nombre_local)}</b><br><small>Entregado: ${M(valEnt(o))} · Ya cargado: ${M(cobCargado(o))} · Falta: ${M(resta)}</small>
-<label>Forma de cobro</label><select id="cm" onchange="Q('#cf').style.display=this.value=='transferencia'?'block':'none'"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia (con foto del comprobante)</option><option value="cuenta_corriente">Cuenta corriente (queda debiendo)</option></select>
-<label>Monto</label><input id="cmo" type="number" step="0.01" inputmode="decimal" value="${resta.toFixed(2)}">
-<div id="cf" style="display:none"><label>Fotos del comprobante (podés elegir varias)</label><input id="cfo" type="file" accept="image/*" multiple></div>
+  const o=orders.find(x=>x.id==cobId),c=o.clientes||{};cobBase=Math.max(0,valEnt(o)-cobCargado(o));
+  Q('#main').innerHTML=`<div class="card"><b>Cobro · #${o.numero} ${E(c.nombre_local)}</b><br><small>Entregado: ${M(valEnt(o))} · Ya cargado: ${M(cobCargado(o))} · Falta: ${M(cobBase)}</small>
+<small><br>Si el cliente paga en partes (por ejemplo una parte en efectivo y otra en transferencia), agregá una forma de pago por cada parte.</small>
+<div id="cls">${lineaCob()}</div>
+<button class="g" onclick="Q('#cls').insertAdjacentHTML('beforeend',lineaCob())">+ Agregar otra forma de pago</button>
+<p class="tot" id="cres"></p>
 <label>Nota (opcional)</label><textarea id="cn" rows="2"></textarea></div>
 <button class="big" id="cbtn" onclick="cobGuardar()">Guardar cobro</button><button class="big g" onclick="view='rep';render()">Cancelar</button>`;
+  document.querySelector('.cmo').value=cobBase.toFixed(2);cobResta();
 }
 async function cobGuardar(){
-  const m=Q('#cm').value,monto=+Q('#cmo').value;if(!(monto>0))return toast('Poné el monto');
-  const b=Q('#cbtn');b.disabled=true;let path=null;
+  const ls=[...document.querySelectorAll('.cl')].map(d=>({m:d.querySelector('.cm').value,monto:+d.querySelector('.cmo').value,fs:[...d.querySelector('.cfo').files]}));
+  if(!ls.length)return toast('Agregá al menos una forma de pago');
+  if(ls.some(l=>!(l.monto>0)))return toast('Poné el monto en cada forma de pago');
+  if(ls.some(l=>l.m==='transferencia'&&!l.fs.length))return toast('Falta la foto del comprobante de la transferencia');
+  const b=Q('#cbtn');b.disabled=true;let ok=0;
   try{
-    if(m==='transferencia'){
-      const fs=[...Q('#cfo').files];if(!fs.length){b.disabled=false;return toast('Sacá o elegí la foto del comprobante')}
-      const ps=[];
-      for(const f of fs){
-        const blob=await imgChica(f),p=me.id+'/'+crypto.randomUUID()+'.jpg';
-        const up=await SB.storage.from('comprobantes').upload(p,blob,{contentType:'image/jpeg'});if(up.error)throw up.error;ps.push(p);
+    for(const l of ls){
+      let path=null;
+      if(l.m==='transferencia'){
+        const ps=[];
+        for(const f of l.fs){
+          const blob=await imgChica(f),p=me.id+'/'+crypto.randomUUID()+'.jpg';
+          const up=await SB.storage.from('comprobantes').upload(p,blob,{contentType:'image/jpeg'});if(up.error)throw up.error;ps.push(p);
+        }
+        path=ps.join(',');
       }
-      path=ps.join(',');
+      const r=await SB.rpc('cobro_registrar',{p_pedido:cobId,p_metodo:l.m,p_monto:l.monto,p_comprobante:path,p_nota:Q('#cn').value.trim()||null});
+      if(r.error)throw r.error;ok++;
     }
-    const r=await SB.rpc('cobro_registrar',{p_pedido:cobId,p_metodo:m,p_monto:monto,p_comprobante:path,p_nota:Q('#cn').value.trim()||null});
-    if(r.error)throw r.error;
-    toast('Cobro registrado, queda pendiente de verificación');view=me.rol==='repartidor'?'rep':'cobr';await loadData();render();
-  }catch(e){b.disabled=false;toast(e.message||'No se pudo guardar')}
+    toast(ls.length>1?'Cobros registrados, quedan pendientes de verificación':'Cobro registrado, queda pendiente de verificación');
+    view=me.rol==='repartidor'?'rep':'cobr';await loadData();render();
+  }catch(e){
+    b.disabled=false;
+    if(ok){await loadData();toast('Se guardaron '+ok+' de '+ls.length+'. Error: '+(e.message||e)+'. Volvé a abrir el cobro y cargá lo que falta.');view=me.rol==='repartidor'?'rep':'cobr';render()}
+    else toast(e.message||'No se pudo guardar');
+  }
 }
 function ccForm(id){ccCli=id;view='ccf';render()}
 function vCcF(){
