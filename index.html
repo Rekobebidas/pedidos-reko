@@ -561,11 +561,15 @@ function vUsr(){
   const chk=(u,f,t)=>`<label><input type="checkbox" style="width:auto" ${u[f]?'checked':''} onchange="upU('${u.id}',{${f}:this.checked})"> ${t}</label>`;
   Q('#main').innerHTML=profs.map(u=>{
     const mine=vp.filter(x=>x.vendedor_id==u.id).map(x=>x.producto_id);
-    return `<div class="card"><b>${E(u.nombre||'(sin nombre)')}</b> <span class="tag">${E(u.rol)}</span>
+    return `<div class="card"><b>${E(u.nombre||'(sin nombre)')}</b> <span class="tag">${E(u.es_super?'supra admin':u.rol)}</span>
 <label>Nombre</label><input value="${E(u.nombre)}" onchange="upU('${u.id}',{nombre:this.value})">
-<label>Rol</label><select onchange="upU('${u.id}',{rol:this.value})">${['admin','vendedor','armado','repartidor'].map(r=>`<option ${r==u.rol?'selected':''}>${r}</option>`).join('')}</select>
-${chk(u,'activo','Activo')}${sup()&&u.rol==='admin'?chk(u,'es_super','Supra administrador (puede eliminar pedidos)'):''}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
+<label>Rol</label><select onchange="setRol('${u.id}',this.value)">${[['admin','admin'],...(sup()||u.es_super?[['superadmin','supra administrador']]:[]),['vendedor','vendedor'],['armado','armado'],['repartidor','repartidor']].map(r=>`<option value="${r[0]}" ${r[0]==(u.es_super&&u.rol==='admin'?'superadmin':u.rol)?'selected':''}>${r[1]}</option>`).join('')}</select>
+${chk(u,'activo','Activo')}${chk(u,'puede_autorizar','Puede autorizar pedidos')}${chk(u,'puede_imprimir','Puede imprimir tickets')}${chk(u,'puede_modificar','Puede modificar pedidos')}
 ${u.rol==='vendedor'?chk(u,'todos_los_productos','Puede vender todos los productos')+(u.todos_los_productos?'':`<label>Productos habilitados</label>${prods.map(p=>`<label><input type="checkbox" style="width:auto" ${mine.includes(p.id)?'checked':''} onchange="togP('${u.id}','${p.id}',this.checked)"> ${E(p.nombre)} <small>${E(p.sku)}</small></label>`).join('')}`):''}</div>`}).join('')||'<p>Sin usuarios.</p>';
+}
+function setRol(id,v){
+  if(id===me.id&&sup()&&v!=='superadmin'){toast('No podés quitarte el acceso de supra administrador');return render()}
+  upU(id,v==='superadmin'?{rol:'admin',es_super:true}:{rol:v,es_super:false});
 }
 async function upU(id,f){
   if(id===me.id&&((('rol' in f)&&f.rol!=='admin')||f.activo===false)){toast('No podés quitarte el acceso de administrador');return render()}
