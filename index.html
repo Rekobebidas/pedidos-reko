@@ -119,7 +119,7 @@ function vNuevo(){
   Q('#main').innerHTML=`<div class="card"><label>Cliente</label><select id="cl" onchange="Q('#nc').style.display=this.value=='new'?'block':'none'"><option value="">Elegir…</option>${cls.map(c=>`<option value="${c.id}">${E(c.nombre_local)} – ${E(c.calle)} ${E(c.numero)}</option>`).join('')}<option value="new">+ Cliente nuevo</option></select>
 <div id="nc" style="display:none">${F.map(f=>`<input id="n_${f[0]}" type="${f[2]||'text'}" placeholder="${f[1]}">`).join('')}<select id="n_condicion_iva"><option value="">Condición frente al IVA (opcional)</option>${['Responsable Inscripto','Monotributo','Exento','Consumidor Final'].map(x=>`<option>${x}</option>`).join('')}</select></div></div>
 <div class="card"><label>Productos</label><input id="sku" placeholder="Carga rápida: escribí el SKU y Enter" onkeydown="skuKey(event)">${act.map(p=>`<div class="row"><div><b>${E(p.nombre)}</b><br><small>${E(p.sku)} · ${M(p.precio)} · comisión ${p.comision_pct}%</small></div><input type="number" min="0" step="1" inputmode="numeric" data-id="${p.id}" data-pr="${p.precio}" oninput="tot()" placeholder="0"></div>`).join('')||'<p>No tenés productos habilitados.</p>'}<p class="tot">Total: <span id="tt">${M(0)}</span></p></div>
-<div class="card"><label>Condición de pago</label><select id="cp"><option>Efectivo</option><option>Transferencia</option></select><label>Observaciones</label><textarea id="ob" rows="3"></textarea></div>
+<div class="card"><label>Condición de pago</label><select id="cp"><option>Efectivo</option><option>Transferencia</option><option>Cuenta corriente</option></select><label>Observaciones</label><textarea id="ob" rows="3"></textarea></div>
 <button class="big" onclick="guardar()">Guardar pedido</button>`;
 }
 function skuKey(e){
