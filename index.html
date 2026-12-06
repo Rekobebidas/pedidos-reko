@@ -108,8 +108,9 @@ function render(){
   const vende=['admin','vendedor'].includes(me.rol);
   if(!vende&&view==='nuevo')view=me.rol==='repartidor'?'rep':'mis';
   if(me.rol==='repartidor'&&view==='mis')view='rep';
+  if((view==='cobr'||view==='ccf'||view==='cobf')&&me.rol!=='repartidor'&&!sup())view='mis';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cobr','Cobranzas'],['repo','Reportes'],['prod','Productos'],['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(adm()?[['repo','Reportes'],['prod','Productos'],['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
   ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo})[view]();
 }
