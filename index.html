@@ -39,6 +39,8 @@ const SB=supabase.createClient('https://xjafdoieponfxocwyszn.supabase.co','sb_pu
 const Q=s=>document.querySelector(s),L=k=>JSON.parse(localStorage.getItem(k)||'null'),S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const M=n=>'$'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const PSEL='*,clientes(*),pedido_items(*),vend:profiles!pedidos_vendedor_id_fkey(nombre,rol),rep:profiles!pedidos_repartidor_id_fkey(nombre)';
+let fp={q:'',n:'',d:'',h:'',e:'',on:false,res:[]};
 let me=L('me'),view='nuevo',editId=null,prods=L('prods')||[],cls=L('cls')||[],orders=L('orders')||[],profs=[],vp=[],reps=[],cobros=[],ccs=[],ccp=[],ccA={},ccCli=null,cobId=null,filtro='',entId=null,entTipo='',syncing=false;
 const adm=()=>me&&me.rol==='admin';
 const verUsr=()=>sup()||(gest()&&me.ver_usuarios===true);
@@ -72,7 +74,7 @@ async function loadData(){
   const [p,c,o]=await Promise.all([
     SB.from('productos').select('*').order('nombre'),
     SB.from('clientes').select('*').order('nombre_local'),
-    SB.from('pedidos').select('*,clientes(*),pedido_items(*),vend:profiles!pedidos_vendedor_id_fkey(nombre,rol),rep:profiles!pedidos_repartidor_id_fkey(nombre)').order('creado_en',{ascending:false}).limit(100)]);
+    SB.from('pedidos').select(PSEL).order('creado_en',{ascending:false}).limit(100)]);
   if(p.data){prods=p.data;S('prods',prods)}
   if(c.data){cls=c.data;S('cls',cls)}
   if(o.data){orders=o.data;S('orders',orders)}else if(o.error)toast('Error al cargar pedidos: '+o.error.message);
@@ -159,8 +161,14 @@ function guardar(){
 function vMis(){
   const q=L('queue')||[];
   const ests=['pendiente','autorizado','armado','en_reparto','entregado','revision','descartado'];
-  const lista=orders.filter(o=>!filtro||o.estado===filtro);
-  Q('#main').innerHTML=`<select onchange="filtro=this.value;vMis()"><option value="">Todos los estados</option>${ests.map(e=>`<option value="${e}" ${filtro===e?'selected':''}>${E(EN(e))}</option>`).join('')}</select>`+q.map(o=>`<div class="card"><b>${E(o.txt.cliente)}</b> <span class="tag">Sin enviar</span><br><small>${M(o.txt.total)} · se envía al tener conexión</small></div>`).join('')
+  const lista=(fp.on?fp.res:orders).filter(o=>!fp.e||o.estado===fp.e);
+  Q('#main').innerHTML=`<div class="card"><b>Buscar pedidos</b>
+<input placeholder="Cliente (parte del nombre)" value="${E(fp.q)}" oninput="fp.q=this.value" onkeydown="if(event.key==='Enter')buscarPedidos()">
+<input type="number" inputmode="numeric" placeholder="N° de pedido" value="${E(fp.n)}" oninput="fp.n=this.value" onkeydown="if(event.key==='Enter')buscarPedidos()">
+<label>Desde</label><input type="date" value="${fp.d}" onchange="fp.d=this.value"><label>Hasta</label><input type="date" value="${fp.h}" onchange="fp.h=this.value">
+<label>Estado</label><select onchange="fp.e=this.value;vMis()"><option value="">Todos los estados</option>${ests.map(e=>`<option value="${e}" ${fp.e===e?'selected':''}>${E(EN(e))}</option>`).join('')}</select>
+<div><button onclick="buscarPedidos()">Buscar</button><button class="g" onclick="limpiarPedidos()">Limpiar</button></div>
+<small>${fp.on?`Mostrando ${lista.length} pedido(s) de la búsqueda`:'Mostrando los últimos pedidos. Usá la búsqueda para ubicar uno anterior.'}</small></div>`+q.map(o=>`<div class="card"><b>${E(o.txt.cliente)}</b> <span class="tag">Sin enviar</span><br><small>${M(o.txt.total)} · se envía al tener conexión</small></div>`).join('')
   +(lista.map(o=>{
     const c=o.clientes||{};
     const b=[];
@@ -362,9 +370,30 @@ function entGuardar(){
   const id=entId;view='rep';
   rpc('entrega_registrar',{p_id:id,p_resultado:entTipo,p_items:items,p_motivo:mo,p_devuelto:Q('#dv')?Q('#dv').value:null},'Entrega registrada');
 }
+async function buscarPedidos(){
+  const q=fp.q.trim();
+  try{
+    if(!navigator.onLine){
+      const nm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      fp.res=orders.filter(o=>(!q||nm((o.clientes||{}).nombre_local).includes(nm(q)))&&(!fp.n||String(o.numero)===String(+fp.n))&&(!fp.d||new Date(o.creado_en)>=new Date(fp.d+'T00:00:00'))&&(!fp.h||new Date(o.creado_en)<=new Date(fp.h+'T23:59:59')));
+    }else{
+      let r=SB.from('pedidos').select(q?PSEL.replace('clientes(*)','clientes!inner(*)'):PSEL).order('creado_en',{ascending:false}).limit(300);
+      if(fp.d)r=r.gte('creado_en',new Date(fp.d+'T00:00:00').toISOString());
+      if(fp.h)r=r.lte('creado_en',new Date(fp.h+'T23:59:59.999').toISOString());
+      if(q)r=r.ilike('clientes.nombre_local','%'+q+'%');
+      if(fp.n)r=r.eq('numero',+fp.n);
+      const x=await r;if(x.error)throw x.error;fp.res=x.data;
+    }
+    fp.on=!!(q||fp.n||fp.d||fp.h);
+    if(!fp.on)toast('Poné al menos un dato para buscar');
+    else if(!fp.res.length)toast('No se encontraron pedidos');
+  }catch(e){toast(e.message||'No se pudo buscar')}
+  if(view==='mis')vMis();
+}
+function limpiarPedidos(){fp={q:'',n:'',d:'',h:'',e:'',on:false,res:[]};vMis()}
 async function rpc(fn,args,ok){
   const r=await SB.rpc(fn,args);if(r.error)return toast(r.error.message);
-  if(ok)toast(ok);await loadData();render();
+  if(ok)toast(ok);await loadData();if(fp.on)await buscarPedidos();render();
 }
 function tkData(o){
   const c=o.clientes||{};
@@ -401,7 +430,7 @@ hr{border:0;border-top:1px dashed #000;margin:6px 0}
 <div class="tot">TOTAL ${M(d.total)}</div><div>Pago: <b>${E(d.pago)}</b></div>${d.obs?`<hr><div><b>Obs:</b> ${E(d.obs)}</div>`:''}
 <br><br><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
-  SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(render);
+  SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(()=>fp.on?buscarPedidos():0).then(render);
 }
 async function pdfTicket(id){
   const o=orders.find(x=>x.id==id),t=tkData(o);
@@ -437,7 +466,7 @@ async function pdfTicket(id){
     const h=draw(new jsPDF({unit:'mm',format:[W,600]}));
     const doc=new jsPDF({unit:'mm',format:[W,Math.max(h,40)]});draw(doc);
     doc.save('pedido-'+t.num+'.pdf');
-    SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(render);
+    SB.rpc('marcar_impreso',{p_id:id}).then(r=>{if(r.error)toast(r.error.message);return loadData()}).then(()=>fp.on?buscarPedidos():0).then(render);
   }catch(e){toast(e.message||'No se pudo generar el PDF')}
 }
 
