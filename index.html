@@ -114,11 +114,12 @@ function render(){
   if(me.rol==='repartidor'&&view==='mis')view='rep';
   if(['repo','prod'].includes(view)&&!gest())view='mis';
   if(view==='usr'&&!verUsr())view='mis';
+  if(view==='cli'&&!adm())view='mis';
   if((view==='cobr'||view==='ccf'||view==='cobf')&&me.rol!=='repartidor'&&!sup())view='mis';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cli','Clientes']]:[]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
-  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo})[view]();
+  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo,cli:vCli})[view]();
 }
 function vNuevo(){
   const act=prods.filter(p=>p.activo);
@@ -179,6 +180,7 @@ function vMis(){
     if(arm()&&o.estado==='armado')b.push(`<select id="rp_${o.id}"><option value="">Repartidor…</option>${reps.map(r=>`<option value="${r.id}">${E(r.nombre)}</option>`).join('')}</select><button onclick="asignar('${o.id}')">Enviar a reparto</button>`);
     if(arm()&&o.estado==='revision')b.push(`<button onclick="rpc('revision_resolver',{p_id:'${o.id}',p_accion:'reprogramar'},'Vuelve a armado')">Reprogramar</button><button class="g" onclick="if(confirm('¿Descartar el pedido?'))rpc('revision_resolver',{p_id:'${o.id}',p_accion:'descartar'},'Descartado')">Descartar</button>`);
     if(sup())b.push(`<button class="g" style="color:#b91c1c" onclick="eliminar('${o.id}')">Eliminar pedido</button>`);
+    if(adm())b.push(`<button class="g" onclick="editCli('${o.id}')">Editar cliente</button>`);
     if(adm())b.push(`<button class="g" onclick="copiar('${o.id}')">Copiar datos</button>`);
     return `<div class="card"><details><summary><b>#${o.numero} ${E(c.nombre_local)}</b> <span class="tag">${E(EN(o.estado))}</span>${o.reimprimir?' <span class="tag">reimprimir</span>':''}<br><small>${new Date(o.creado_en).toLocaleDateString('es-AR')} · ${M(o.total)}${me.rol!=='vendedor'?' · '+E((o.vend||{}).nombre):''}</small></summary>
 <p>${(o.pedido_items||[]).map(i=>`${i.cantidad} × ${E(i.nombre)} (${E(i.sku)}) — ${M(i.cantidad*i.precio_unitario)}`).join('<br>')}</p>
@@ -337,6 +339,31 @@ async function eliminar(id){
   if(!confirm(`¿Eliminar el pedido #${o.numero} de ${(o.clientes||{}).nombre_local||''}?${nc?`\n\nATENCIÓN: tiene ${nc} cobro(s) cargado(s) que también se van a eliminar.`:''}\n\nQueda una copia de respaldo en la base de datos.`))return;
   const m=prompt('Motivo de la eliminación (opcional):','');if(m===null)return;
   rpc('eliminar_pedido',{p_id:id,p_motivo:m},'Pedido eliminado');
+}
+let cliQ='';
+const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const CF=[['nombre_local','Nombre del local *'],['razon_social','Razón social'],['cuit_dni','CUIT o DNI'],['calle','Calle *'],['numero','Número *'],['localidad','Localidad *'],['ciudad','Ciudad *'],['telefono','Teléfono *'],['contacto','Nombre del contacto']];
+function editCli(oid){const o=orders.find(x=>x.id==oid);cliQ=(o&&o.clientes||{}).nombre_local||'';view='cli';render()}
+function vCli(){
+  Q('#main').innerHTML=`<div class="card"><b>Clientes</b><input id="cq" placeholder="Buscar por nombre, razón social, CUIT o dirección" value="${E(cliQ)}" oninput="cliQ=this.value;vCliList()"><small>Los cambios se aplican a todos los pedidos de ese cliente, incluidos los anteriores.</small></div><div id="cl_list"></div>`;
+  vCliList();
+}
+function vCliList(){
+  const q=nrm(cliQ),L=cls.filter(c=>!q||nrm([c.nombre_local,c.razon_social,c.cuit_dni,c.calle,c.localidad,c.telefono].join(' ')).includes(q));
+  Q('#cl_list').innerHTML=L.slice(0,40).map(c=>`<div class="card"><details ${L.length===1?'open':''}><summary><b>${E(c.nombre_local)}</b><br><small>${E(c.calle)} ${E(c.numero)}, ${E(c.localidad)} · Tel ${E(c.telefono)}</small></summary>
+${CF.map(f=>`<label>${f[1]}</label><input id="e_${c.id}_${f[0]}" value="${E(c[f[0]])}">`).join('')}
+<label>Condición frente al IVA</label><select id="e_${c.id}_condicion_iva"><option value="">(sin dato)</option>${['Responsable Inscripto','Monotributo','Exento','Consumidor Final'].map(x=>`<option ${c.condicion_iva===x?'selected':''}>${x}</option>`).join('')}</select>
+<button class="big" onclick="saveCli('${c.id}')">Guardar cambios</button></details></div>`).join('')||'<p>No se encontraron clientes.</p>'+(L.length>40?'':'')
+  +(L.length>40?`<p><small>Hay ${L.length} clientes. Afiná la búsqueda para ver el resto.</small></p>`:'');
+}
+async function saveCli(id){
+  const g=k=>{const v=Q(`#e_${id}_${k}`).value.trim();return v||null};
+  const d={};CF.forEach(f=>d[f[0]]=g(f[0]));d.condicion_iva=g('condicion_iva');
+  if(['nombre_local','telefono','calle','numero','localidad','ciudad'].some(k=>!d[k]))return toast('Completá los datos obligatorios (*)');
+  const r=await SB.from('clientes').update(d).eq('id',id).select();
+  if(r.error)return toast(r.error.message);
+  if(!r.data||!r.data.length)return toast('No se pudo guardar: falta permiso en la base (ejecutá clientes_editar.sql)');
+  toast('Cliente actualizado');await loadData();vCliList();
 }
 async function asignar(id){
   const v=Q('#rp_'+id).value;if(!v)return toast('Elegí un repartidor');
