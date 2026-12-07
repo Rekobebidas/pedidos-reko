@@ -31,7 +31,7 @@ small{color:var(--m)}
 .tag{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--b)}
 summary{cursor:pointer}
 #toast{position:fixed;left:12px;right:12px;bottom:84px;background:#222;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
-.rt{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.rt th,.rt td{border-bottom:1px solid var(--bd,#ddd);padding:5px 6px;text-align:left}.rt .r{text-align:right;white-space:nowrap}.rt th{background:#eef2f2}.rt tfoot td{border-top:2px solid #333}
+.rt{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.rt th,.rt td{border-bottom:1px solid var(--bd,#ddd);padding:5px 6px;text-align:left}.rt .r{text-align:right;white-space:nowrap}.rt th{background:#eef2f2}.rt tfoot td{border-top:2px solid #333}.rt tr.rw{background:#fff1f2}.rt td.warn{background:#fee2e2;color:#b91c1c;font-weight:700}
 </style></head><body>
 <div id="app"></div><div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -116,12 +116,13 @@ function render(){
   if(['repo','prod'].includes(view)&&!gest())view='mis';
   if(view==='usr'&&!verUsr())view='mis';
   if(view==='cli'&&!adm())view='mis';
+  if(['panel','hist'].includes(view)&&!sup())view='mis';
   if((view==='cobr'||view==='ccf'||view==='cobf')&&me.rol!=='repartidor'&&!sup())view='mis';
   const q=(L('queue')||[]).length;
-  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cli','Clientes']]:[]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
+  const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cli','Clientes']]:[]),...(sup()?[['panel','Resumen'],['cobr','Cobranzas'],['hist','Historial cobros']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
   {const on=document.querySelector('nav button.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})}
-  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo,cli:vCli})[view]();
+  ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo,cli:vCli,panel:vPanel,hist:vHist})[view]();
 }
 function vNuevo(){
   const act=prods.filter(p=>p.activo);
@@ -506,6 +507,9 @@ const EST_AUT=['autorizado','armado','en_reparto','entregado','revision'],EST_EN
 const ymd=d=>d.toLocaleDateString('sv-SE');
 function rangoPer(p){
   const n=new Date(),y=n.getFullYear(),m=n.getMonth(),D=(a,b,c)=>new Date(a,b,c);
+  if(p==='hoy')return [n,n];
+  if(p==='ayer')return [D(y,m,n.getDate()-1),D(y,m,n.getDate()-1)];
+  if(p==='d7')return [D(y,m,n.getDate()-6),n];
   if(p==='mes')return [D(y,m,1),D(y,m+1,0)];
   if(p==='mespas')return [D(y,m-1,1),D(y,m,0)];
   if(p==='anio')return [D(y,0,1),D(y,11,31)];
@@ -570,12 +574,12 @@ ${rp.tipo==='ec'?`<label>Cliente</label><select onchange="rp.cli=this.value"><op
 ${necesitaPer&&rp.tipo!=='ec'?`<label>Período</label><select onchange="rp.per=this.value;if(this.value!=='custom'){const r=rangoPer(this.value);rp.desde=ymd(r[0]);rp.hasta=ymd(r[1])}vRepo()">${per.map(p=>`<option value="${p[0]}" ${rp.per===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
 ${rp.per==='custom'?`<label>Desde</label><input type="date" value="${rp.desde}" onchange="rp.desde=this.value"><label>Hasta</label><input type="date" value="${rp.hasta}" onchange="rp.hasta=this.value">`:''}
 ${rp.tipo==='cliprod'?`<label>Buscar cliente (vacío = todos)</label><input list="dl_c" value="${E(rp.fcli)}" placeholder="Escribí parte del nombre…" oninput="rp.fcli=this.value" onkeydown="if(event.key==='Enter')repoGenerar()"><datalist id="dl_c">${[...new Set(cls.map(c=>c.nombre_local))].sort().map(n=>`<option value="${E(n)}">`).join('')}</datalist>`:''}${rp.tipo==='prodcli'?`<label>Buscar producto (vacío = todos)</label><input list="dl_p" value="${E(rp.fprod)}" placeholder="Escribí parte del nombre…" oninput="rp.fprod=this.value" onkeydown="if(event.key==='Enter')repoGenerar()"><datalist id="dl_p">${[...new Set(prods.map(p=>p.nombre))].sort().map(n=>`<option value="${E(n)}">`).join('')}</datalist>`:''}<label>Qué pedidos cuentan</label><select onchange="rp.est=this.value"><option value="aut" ${rp.est==='aut'?'selected':''}>Autorizados en adelante (ventas confirmadas)</option><option value="ent" ${rp.est==='ent'?'selected':''}>Solo entregados (por lo realmente entregado)</option><option value="todos" ${rp.est==='todos'?'selected':''}>Todos, incluso pendientes</option></select>`:''}
-<button class="big" id="rgo" onclick="repoGenerar()">Generar reporte</button></div><div id="rres">${rp.res?repoHtml(rp.res):''}</div>`;
+<button class="big" id="rgo" onclick="repoGenerar()">Generar reporte</button></div><div id="rres">${rp.res&&rp.res.tipo===rp.tipo?repoHtml(rp.res):''}</div>`;
 }
 function repoHtml(r){
   return `<div class="card"><b>${E(r.titulo)}</b><br><small>${E(r.sub)}</small>
 <div><button onclick="repoCsv()">Descargar Excel (CSV)</button><button class="g" onclick="repoPrint()">Imprimir / PDF</button></div>
-<div style="overflow:auto"><table class="rt"><thead><tr>${r.cols.map(c=>`<th class="${c[1]==='s'?'':'r'}">${E(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x=>`<tr>${x.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}">${E(fm(v,r.cols[i][1]))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${r.cols.length}">Sin datos para este período.</td></tr>`}</tbody>${r.total&&r.rows.length?`<tfoot><tr>${r.total.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}"><b>${E(fm(v,r.cols[i][1]))}</b></td>`).join('')}</tr></tfoot>`:''}</table></div></div>`;
+<div style="overflow:auto"><table class="rt"><thead><tr>${r.cols.map(c=>`<th class="${c[1]==='s'?'':'r'}">${E(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x,ri)=>`<tr ${r.rw&&r.rw[ri]?'class="rw"':''}>${x.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}${r.cols[i][2]==='warn'&&v>0.005?' warn':''}">${E(fm(v,r.cols[i][1]))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${r.cols.length}">Sin datos para este período.</td></tr>`}</tbody>${r.total&&r.rows.length?`<tfoot><tr>${r.total.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}"><b>${E(fm(v,r.cols[i][1]))}</b></td>`).join('')}</tr></tfoot>`:''}</table></div></div>`;
 }
 async function repoGenerar(){
   const b=Q('#rgo');b.disabled=true;b.textContent='Generando…';
@@ -612,7 +616,7 @@ async function repoGenerar(){
       const r=buildReport(rp.tipo,fl);
       res={titulo:t+(rp.tipo==='cliprod'&&rp.fcli?' · '+rp.fcli:rp.tipo==='prodcli'&&rp.fprod?' · '+rp.fprod:''),sub:'Del '+fd(rp.desde)+' al '+fd(rp.hasta)+' · '+(rp.est==='ent'?'Solo entregados':rp.est==='aut'?'Pedidos autorizados en adelante':'Todos los pedidos (sin descartados)'),...r};
     }
-    rp.res=res;Q('#rres').innerHTML=repoHtml(res);
+    res.tipo=rp.tipo;rp.res=res;Q('#rres').innerHTML=repoHtml(res);
   }catch(e){toast(e.message||'No se pudo generar')}
   b.disabled=false;b.textContent='Generar reporte';
 }
@@ -627,9 +631,100 @@ function repoCsv(){
 function repoPrint(){
   const r=rp.res;if(!r)return;
   const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para imprimir');
-  const tr=(x,b)=>`<tr>${x.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}">${b?'<b>':''}${E(fm(v,r.cols[i][1]))}${b?'</b>':''}</td>`).join('')}</tr>`;
-  w.document.write(`<html><head><meta charset="utf-8"><title>${E(r.titulo)}</title><style>@page{size:A4;margin:12mm}body{font:11px Arial,sans-serif;color:#000}h2{margin:0 0 2px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border-bottom:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}.r{text-align:right;white-space:nowrap}tfoot td{border-top:2px solid #000}.bar{background:#eee;padding:6px;text-align:center;margin-bottom:8px}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div><h2>Rekobebidas SRL · ${E(r.titulo)}</h2><div>${E(r.sub)}</div><table><thead><tr>${r.cols.map(c=>`<th class="${c[1]==='s'?'':'r'}">${E(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x=>tr(x)).join('')}</tbody>${r.total&&r.rows.length?`<tfoot>${tr(r.total,true)}</tfoot>`:''}</table><p style="margin-top:12px;font-size:9px">Generado el ${new Date().toLocaleString('es-AR')}</p><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  const tr=(x,b)=>`<tr>${x.map((v,i)=>`<td class="${r.cols[i][1]==='s'?'':'r'}${r.cols[i][2]==='warn'&&v>0.005?' warn':''}">${b?'<b>':''}${E(fm(v,r.cols[i][1]))}${b?'</b>':''}</td>`).join('')}</tr>`;
+  w.document.write(`<html><head><meta charset="utf-8"><title>${E(r.titulo)}</title><style>@page{size:A4;margin:12mm}body{font:11px Arial,sans-serif;color:#000}h2{margin:0 0 2px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border-bottom:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}.r{text-align:right;white-space:nowrap}tfoot td{border-top:2px solid #000}.warn{background:#fdd;font-weight:700}.bar{background:#eee;padding:6px;text-align:center;margin-bottom:8px}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div><h2>Rekobebidas SRL · ${E(r.titulo)}</h2><div>${E(r.sub)}</div><table><thead><tr>${r.cols.map(c=>`<th class="${c[1]==='s'?'':'r'}">${E(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x=>tr(x)).join('')}</tbody>${r.total&&r.rows.length?`<tfoot>${tr(r.total,true)}</tfoot>`:''}</table><p style="margin-top:12px;font-size:9px">Generado el ${new Date().toLocaleString('es-AR')}</p><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
+}
+
+/* ===== PANEL DE RESUMEN E HISTORIAL DE COBROS ===== */
+const S2={pn:{per:'d7',desde:'',hasta:'',cli:'',rep:'',mp:'',est:'',pag:'',raw:null},hs:{per:'mes',desde:'',hasta:'',tipo:'',cli:'',rep:'',mp:'',est:''}};
+const PERS=[['hoy','Hoy'],['ayer','Ayer'],['d7','Últimos 7 días'],['mes','Este mes'],['mespas','Mes pasado'],['anio','Este año'],['custom','Fechas a elegir']];
+const fdm=f=>f?f.slice(8,10)+'/'+f.slice(5,7)+'/'+f.slice(0,4):'';
+function iniFechas(st){if(!st.desde){const r=rangoPer(st.per);st.desde=ymd(r[0]);st.hasta=ymd(r[1])}}
+function perHtml(k,txt){
+  const st=S2[k];iniFechas(st);
+  return `<label>${txt}</label><select onchange="setPer('${k}',this.value)">${PERS.map(p=>`<option value="${p[0]}" ${st.per===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>${st.per==='custom'?`<label>Desde</label><input type="date" value="${st.desde}" onchange="S2.${k}.desde=this.value"><label>Hasta</label><input type="date" value="${st.hasta}" onchange="S2.${k}.hasta=this.value">`:''}`;
+}
+function setPer(k,v){const st=S2[k];st.per=v;if(v!=='custom'){const r=rangoPer(v);st.desde=ymd(r[0]);st.hasta=ymd(r[1]);if(k==='pn')st.raw=null}(k==='pn'?vPanel:vHist)()}
+async function pagAll(fn){let all=[],f=0;for(;;){const r=await fn(f,f+999);if(r.error)throw r.error;all=all.concat(r.data);if(r.data.length<1000)break;f+=1000}return all}
+const optsNames=(arr,cur)=>`<option value="">Todos</option>${[...new Set(arr.filter(Boolean))].sort().map(n=>`<option ${cur===n?'selected':''}>${E(n)}</option>`).join('')}`;
+const MPOPT=cur=>`<option value="">Todas</option>${[['efectivo','Efectivo'],['transferencia','Transferencia'],['cuenta_corriente','Cuenta corriente']].map(m=>`<option value="${m[0]}" ${cur===m[0]?'selected':''}>${m[1]}</option>`).join('')}`;
+
+/* --- Panel de resumen --- */
+function vPanel(){
+  const st=S2.pn;iniFechas(st);
+  Q('#main').innerHTML=`<div class="card"><b>Resumen de pedidos por fecha de entrega</b>${perHtml('pn','Fecha de entrega')}
+<input placeholder="Cliente (parte del nombre)" value="${E(st.cli)}" oninput="S2.pn.cli=this.value;panelRender()">
+<label>Repartidor</label><select onchange="S2.pn.rep=this.value;panelRender()">${optsNames(reps.map(r=>r.nombre),st.rep)}</select>
+<label>Forma de pago</label><select onchange="S2.pn.mp=this.value;panelRender()">${MPOPT(st.mp)}</select>
+<label>Estado del pedido</label><select onchange="S2.pn.est=this.value;panelRender()"><option value="">Todos</option>${['autorizado','armado','en_reparto','entregado','revision','descartado'].map(e=>`<option value="${e}" ${st.est===e?'selected':''}>${E(EN(e))}</option>`).join('')}</select>
+<label>Cobranza</label><select onchange="S2.pn.pag=this.value;panelRender()"><option value="">Todos</option><option value="imp" ${st.pag==='imp'?'selected':''}>Con saldo pendiente (impagos)</option><option value="pag" ${st.pag==='pag'?'selected':''}>Pagados</option></select>
+<button class="big" onclick="cargarPanel()">Buscar</button></div><div id="pn_res"></div>`;
+  if(!st.raw)cargarPanel();else panelRender();
+}
+async function cargarPanel(){
+  const st=S2.pn;Q('#pn_res').innerHTML='<p>Cargando…</p>';
+  try{
+    st.raw=await pagAll((f,t)=>SB.from('pedidos').select(PSEL+',cobs:cobros(metodo,monto,estado)').not('fecha_entrega','is',null).gte('fecha_entrega',st.desde).lte('fecha_entrega',st.hasta).order('fecha_entrega',{ascending:false}).order('numero',{ascending:false}).range(f,t));
+  }catch(e){st.raw=null;Q('#pn_res').innerHTML='';return toast(e.message||'No se pudo cargar')}
+  panelRender();
+}
+function panelRender(){
+  const st=S2.pn;if(!st.raw||!Q('#pn_res'))return;
+  const sm=(o,f)=>(o.cobs||[]).filter(f).reduce((s,c)=>s+(+c.monto),0);
+  let rows=st.raw.map(o=>{
+    const base=['entregado','revision'].includes(o.estado)?valEnt(o):+o.total;
+    const cobV=sm(o,c=>c.estado==='verificado'&&c.metodo!=='cuenta_corriente'),porV=sm(o,c=>c.estado==='pendiente'&&c.metodo!=='cuenta_corriente'),cc=sm(o,c=>c.estado!=='rechazado'&&c.metodo==='cuenta_corriente');
+    const saldo=o.estado==='descartado'?0:Math.max(0,base-cobV-porV-cc);
+    const fp=['efectivo','transferencia','cuenta_corriente'].map(m=>{const v=sm(o,c=>c.estado!=='rechazado'&&c.metodo===m);return v>0?`${MT[m]} ${M(v)}`:''}).filter(Boolean).join(' · ');
+    return {o,base,cobV,porV,cc,saldo,fp:fp||`(sin cobro cargado · pedido: ${o.condicion_pago||'-'})`};
+  });
+  rows=rows.filter(r=>(!st.cli||nrm((r.o.clientes||{}).nombre_local).includes(nrm(st.cli)))&&(!st.rep||(r.o.rep||{}).nombre===st.rep)&&(!st.est||r.o.estado===st.est)&&(!st.mp||(r.o.cobs||[]).some(c=>c.metodo===st.mp&&c.estado!=='rechazado'))&&(st.pag==='imp'?r.saldo>0.005:st.pag==='pag'?r.saldo<=0.005&&r.o.estado!=='descartado':true));
+  const T=k=>rows.reduce((s,r)=>s+r[k],0);
+  const res={tipo:'panel',titulo:'Resumen de pedidos por fecha de entrega',sub:'Entregas del '+fdm(st.desde)+' al '+fdm(st.hasta)+' · '+rows.length+' pedido(s) · Saldo pendiente = importe − cobrado − por verificar − lo dejado en cuenta corriente. En entregas parciales el importe es lo entregado.',
+    cols:[['Estado','s'],['Entrega','s'],['Pedido','s'],['Cliente','s'],['Importe total','m'],['Formas de pago','s'],['Cobrado (verificado)','m'],['Por verificar','m'],['Cuenta corriente','m'],['Saldo pendiente de cobro','m','warn'],['Repartidor','s']],
+    rows:rows.map(r=>[EN(r.o.estado),fdm(r.o.fecha_entrega),'#'+r.o.numero,(r.o.clientes||{}).nombre_local||'',r.base,r.fp,r.cobV,r.porV,r.cc,r.saldo,(r.o.rep||{}).nombre||'-']),
+    rw:rows.map(r=>r.saldo>0.005),
+    total:['','','','TOTAL',T('base'),'',T('cobV'),T('porV'),T('cc'),T('saldo'),'']};
+  rp.res=res;Q('#pn_res').innerHTML=repoHtml(res);
+}
+
+/* --- Historial de cobranzas --- */
+function vHist(){
+  const st=S2.hs;iniFechas(st);
+  Q('#main').innerHTML=`<div class="card"><b>Historial de cobranzas</b>${perHtml('hs','Fecha de carga del cobro')}
+<label>Qué mostrar</label><select onchange="S2.hs.tipo=this.value"><option value="">Cobros de pedidos y pagos de cuenta corriente</option><option value="c" ${st.tipo==='c'?'selected':''}>Solo cobros de pedidos</option><option value="p" ${st.tipo==='p'?'selected':''}>Solo pagos de cuenta corriente</option></select>
+<input placeholder="Cliente (parte del nombre)" value="${E(st.cli)}" oninput="S2.hs.cli=this.value" onkeydown="if(event.key==='Enter')histGenerar()">
+<label>Repartidor (el que entregó o el que cargó)</label><select onchange="S2.hs.rep=this.value">${optsNames(profs.map(p=>p.nombre),st.rep)}</select>
+<label>Forma de pago</label><select onchange="S2.hs.mp=this.value">${MPOPT(st.mp)}</select>
+<label>Estado</label><select onchange="S2.hs.est=this.value"><option value="">Todos</option>${[['pendiente','Pendientes de verificar'],['verificado','Verificados'],['rechazado','Rechazados']].map(e=>`<option value="${e[0]}" ${st.est===e[0]?'selected':''}>${e[1]}</option>`).join('')}</select>
+<button class="big" id="hbtn" onclick="histGenerar()">Buscar</button></div><div id="hs_res">${rp.res&&rp.res.tipo==='hist'?repoHtml(rp.res):''}</div>`;
+  if(!(rp.res&&rp.res.tipo==='hist'))histGenerar();
+}
+async function histGenerar(){
+  const st=S2.hs,b=Q('#hbtn');if(b){b.disabled=true;b.textContent='Buscando…'}
+  try{
+    const i1=new Date(st.desde+'T00:00:00').toISOString(),i2=new Date(st.hasta+'T23:59:59.999').toISOString();
+    let cb=[],pg=[];
+    if(st.tipo!=='p')cb=await pagAll((f,t)=>SB.from('cobros').select('*,reg:profiles!cobros_registrado_por_fkey(nombre),ver:profiles!cobros_verificado_por_fkey(nombre)').gte('registrado_en',i1).lte('registrado_en',i2).order('registrado_en',{ascending:false}).range(f,t));
+    if(st.tipo!=='c')pg=await pagAll((f,t)=>SB.from('cc_pagos').select('*,reg:profiles!cc_pagos_registrado_por_fkey(nombre),ver:profiles!cc_pagos_verificado_por_fkey(nombre)').gte('registrado_en',i1).lte('registrado_en',i2).order('registrado_en',{ascending:false}).range(f,t));
+    const ids=[...new Set(cb.map(c=>c.pedido_id))],pm={};
+    for(let i=0;i<ids.length;i+=150){const r=await SB.from('pedidos').select('id,numero,clientes(nombre_local),rep:profiles!pedidos_repartidor_id_fkey(nombre)').in('id',ids.slice(i,i+150));if(r.error)throw r.error;r.data.forEach(p=>pm[p.id]=p)}
+    const cn={};cls.forEach(c=>cn[c.id]=c.nombre_local);
+    let L=[
+      ...cb.map(c=>{const p=pm[c.pedido_id]||{};return {f:c.registrado_en,ped:'#'+(p.numero||'?'),cli:(p.clientes||{}).nombre_local||'',ent:(p.rep||{}).nombre||'-',car:(c.reg||{}).nombre||'-',m:c.metodo,monto:+c.monto,est:c.estado,ver:(c.ver||{}).nombre||''}}),
+      ...pg.map(c=>({f:c.registrado_en,ped:'Pago cta. cte.',cli:cn[c.cliente_id]||'',ent:'-',car:(c.reg||{}).nombre||'-',m:c.metodo,monto:+c.monto,est:c.estado,ver:(c.ver||{}).nombre||''}))
+    ].sort((a,b)=>new Date(b.f)-new Date(a.f));
+    L=L.filter(x=>(!st.cli||nrm(x.cli).includes(nrm(st.cli)))&&(!st.rep||x.ent===st.rep||x.car===st.rep)&&(!st.mp||x.m===st.mp)&&(!st.est||x.est===st.est));
+    const S=e=>L.filter(x=>x.est===e).reduce((s,x)=>s+x.monto,0);
+    const ES={pendiente:'Pendiente',verificado:'Verificado',rechazado:'Rechazado'};
+    const res={tipo:'hist',titulo:'Historial de cobranzas',sub:'Cargados del '+fdm(st.desde)+' al '+fdm(st.hasta)+' · '+L.length+' movimiento(s) · Verificado '+M(S('verificado'))+' · Pendiente '+M(S('pendiente'))+' · Rechazado '+M(S('rechazado')),
+      cols:[['Fecha de carga','s'],['Pedido','s'],['Cliente','s'],['Entregó','s'],['Cargó','s'],['Forma de pago','s'],['Importe','m'],['Estado','s'],['Verificó','s']],
+      rows:L.map(x=>[new Date(x.f).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}),x.ped,x.cli,x.ent,x.car,MT[x.m]||x.m,x.monto,ES[x.est]||x.est,x.ver||'-']),
+      total:['','','','','','TOTAL LISTADO',L.reduce((s,x)=>s+x.monto,0),'','']};
+    rp.res=res;Q('#hs_res').innerHTML=repoHtml(res);
+  }catch(e){toast(e.message||'No se pudo buscar')}
+  const b2=Q('#hbtn');if(b2){b2.disabled=false;b2.textContent='Buscar'}
 }
 
 function editar(id){editId=id;view='edit';render()}
