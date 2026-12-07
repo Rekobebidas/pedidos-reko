@@ -20,8 +20,9 @@ button{font:inherit;padding:10px 14px;border:0;border-radius:8px;background:var(
 button.s{background:#ffffff33;padding:6px 10px;margin:0}
 button.big{width:100%;padding:14px;font-weight:600;margin:0}
 button.g{background:var(--bg);color:var(--t);border:1px solid var(--b)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;color:var(--m);border-radius:0;padding:14px 4px;margin:0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:var(--c);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:1 0 auto;white-space:nowrap;font-size:14px;background:none;color:var(--m);border-radius:0;padding:14px 12px;margin:0}
 nav button.on{color:var(--p);font-weight:700}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--b)}
 .row input{width:80px;flex:none}
@@ -119,6 +120,7 @@ function render(){
   const q=(L('queue')||[]).length;
   const tabs=[...(vende?[['nuevo','Nuevo pedido']]:[]),...(me.rol==='repartidor'?[['rep','Mis entregas']]:[['mis','Pedidos']]),...(adm()?[['cli','Clientes']]:[]),...(sup()?[['cobr','Cobranzas']]:[]),...(gest()?[['repo','Reportes'],['prod','Productos']]:[]),...(verUsr()?[['usr','Usuarios']]:[])];
   A.innerHTML=`<header><b>${E(me.nombre)}</b><span>${navigator.onLine?'En línea':'Sin conexión'}${q?` · ${q} sin enviar`:''}</span><button class="s" onclick="logout()">Salir</button></header><main id="main"></main><nav>${tabs.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
+  {const on=document.querySelector('nav button.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})}
   ({nuevo:vNuevo,mis:vMis,prod:vProd,usr:vUsr,edit:vEdit,rep:vRep,ent:vEnt,cobf:vCobF,cobr:vCobr,ccf:vCcF,repo:vRepo,cli:vCli})[view]();
 }
 function vNuevo(){
